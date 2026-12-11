@@ -1,0 +1,458 @@
+"""
+Module: updater.py
+Co che Tu Dong Cap Nhat Tai Cho (In-Place Auto-Updater) khong can go bo ung dung cu:
+- Ho tro 3 nguon cap nhat linh hoat:
+  1. Thu muc cuc bo / Mang LAN chua `version.json` + `ThuyVanDaiNinh_update.zip`
+  2. URL tu xa (Manifest JSON URL hoac GitHub Releases API `.../releases/latest`)
+  3. Chon truc tiep file goi cap nhat `.zip` tu may tinh / USB
+- Kiem tra toan ven SHA-256 & cau truc ZIP truoc khi ap dung.
+- Sinh script PowerShell chay an doi ung dung thoat -> ghi de tai cho vao thu muc cai dat
+  (co sao luu rollback neu loi, giu nguyen 100% config.json, service_account.json, output/, Shortcut & Autostart)
+  -> cap nhat Registry DisplayVersion -> tu khoi dong lai ban moi!
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import ssl
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+from typing import Callable, Dict, Optional, Tuple, Union
+
+from app_paths import get_data_dir, get_install_dir, is_frozen
+from version import get_build_info
+
+MAIN_EXE_NAME = "ThuyVanDaiNinh.exe"
+UPDATE_ZIP_DEFAULT_NAME = "ThuyVanDaiNinh_update.zip"
+UNINSTALL_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ThuyVanDaiNinh"
+
+
+def parse_version_tuple(ver: str) -> Tuple[int, ...]:
+    nums = re.findall(r"\d+", str(ver or "0"))
+    return tuple(int(n) for n in nums) if nums else (0,)
+
+
+def is_newer_release(
+    current_version: str,
+    current_build_id: str,
+    remote_version: str,
+    remote_build_id: str = "",
+) -> bool:
+    """Tra ve True neu phien ban moi cao hon HOAC cung phien ban nhung build_id moi hon."""
+    cur_t = parse_version_tuple(current_version)
+    rem_t = parse_version_tuple(remote_version)
+    if rem_t > cur_t:
+        return True
+    if rem_t == cur_t and remote_build_id and remote_build_id != current_build_id:
+        return remote_build_id > current_build_id
+    return False
+
+
+def compute_sha256(file_path: Path) -> str:
+    h = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+def _http_get_bytes(url: str, timeout: int = 15) -> bytes:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "ThuyVanDaiNinh-Updater/2.1",
+            "Accept": "application/json, */*",
+        },
+    )
+    ctx = ssl.create_default_context()
+    with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
+        return resp.read()
+
+
+def _download_file(
+    url: str,
+    dest_path: Path,
+    progress_cb: Optional[Callable[[int, str], None]] = None,
+    timeout: int = 15,
+) -> None:
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "ThuyVanDaiNinh-Updater/2.1"},
+    )
+    ctx = ssl.create_default_context()
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = dest_path.with_suffix(dest_path.suffix + ".part")
+    try:
+        with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
+            total = int(resp.headers.get("Content-Length") or 0)
+            downloaded = 0
+            with open(tmp_path, "wb") as out:
+                while True:
+                    chunk = resp.read(256 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    downloaded += len(chunk)
+                    if progress_cb and total > 0:
+                        pct = min(90, int((downloaded / total) * 85))
+                        mb_done = downloaded / (1024 * 1024)
+                        mb_tot = total / (1024 * 1024)
+                        progress_cb(pct, f"Đang tải bản cập nhật ({mb_done:.1f} / {mb_tot:.1f} MB)...")
+        os.replace(tmp_path, dest_path)
+    except Exception:
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _parse_manifest(raw_data: Dict, source_base: str) -> Dict:
+    """Chuan hoa manifest tu version.json tu dinh nghia HOAC GitHub Releases API."""
+    # Truong hop 1: GitHub Releases API (/releases/latest)
+    if "tag_name" in raw_data and "assets" in raw_data:
+        ver = str(raw_data.get("tag_name", "")).lstrip("vV").strip()
+        notes = str(raw_data.get("body", "")).strip()
+        published_at = str(raw_data.get("published_at", "")).strip()
+        download_url = ""
+        file_name = ""
+        for asset in raw_data.get("assets", []):
+            name = str(asset.get("name", ""))
+            if name.lower().endswith(".zip"):
+                download_url = str(asset.get("browser_download_url", ""))
+                file_name = name
+                break
+        if not download_url:
+            raise ValueError("GitHub Release mới nhất không có tệp gói cập nhật .zip.")
+        return {
+            "version": ver,
+            "build_id": published_at or ver,
+            "notes": notes,
+            "package_source": download_url,
+            "file_name": file_name,
+            "sha256": "",
+            "is_remote_url": True,
+        }
+
+    # Truong hop 2: Manifest version.json chuan cua du an
+    ver = str(raw_data.get("version", "")).strip()
+    if not ver:
+        raise ValueError("File version.json thiếu trường 'version'.")
+    build_id = str(raw_data.get("build_id", "")).strip()
+    notes = str(raw_data.get("notes", "")).strip()
+    sha256 = str(raw_data.get("sha256", "")).strip().lower()
+    file_name = str(raw_data.get("file_name") or UPDATE_ZIP_DEFAULT_NAME).strip()
+    download_url = str(raw_data.get("download_url", "")).strip()
+
+    is_url = source_base.lower().startswith(("http://", "https://"))
+    if download_url:
+        pkg_src = download_url
+        pkg_is_url = pkg_src.lower().startswith(("http://", "https://"))
+    elif is_url:
+        pkg_src = urllib.parse.urljoin(source_base.rsplit("/", 1)[0] + "/", file_name)
+        pkg_is_url = True
+    else:
+        base_path = Path(source_base)
+        base_dir = base_path if base_path.is_dir() else base_path.parent
+        pkg_src = str((base_dir / file_name).resolve())
+        pkg_is_url = False
+
+    return {
+        "version": ver,
+        "build_id": build_id,
+        "notes": notes,
+        "package_source": pkg_src,
+        "file_name": file_name,
+        "sha256": sha256,
+        "is_remote_url": pkg_is_url,
+    }
+
+
+def check_for_updates(update_source: str) -> Dict:
+    """
+    Kiem tra ban cap nhat tu thu muc cuc bo/LAN hoac URL (version.json / GitHub Releases API).
+    """
+    cur = get_build_info()
+    src = (update_source or "").strip()
+
+    result = {
+        "ok": False,
+        "current_version": cur["version"],
+        "current_build_id": cur["build_id"],
+        "has_update": False,
+        "can_apply_in_place": is_frozen(),
+        "install_dir": str(get_install_dir()),
+        "remote_version": None,
+        "remote_build_id": None,
+        "notes": "",
+        "package_source": None,
+        "sha256": "",
+        "is_remote_url": False,
+        "error": None,
+    }
+
+    if not src:
+        result["error"] = (
+            "Chưa cấu hình Nguồn cập nhật (đường dẫn thư mục dist_installer / mạng LAN "
+            "hoặc URL version.json / GitHub Releases)."
+        )
+        return result
+
+    try:
+        if src.lower().startswith(("http://", "https://")):
+            manifest_url = src
+            if not manifest_url.lower().endswith(".json") and "/releases" not in manifest_url.lower():
+                manifest_url = manifest_url.rstrip("/") + "/version.json"
+            raw_bytes = _http_get_bytes(manifest_url, timeout=15)
+            raw_data = json.loads(raw_bytes.decode("utf-8"))
+            parsed = _parse_manifest(raw_data, manifest_url)
+        else:
+            p = Path(src)
+            manifest_file = p if p.is_file() else (p / "version.json")
+            if not manifest_file.is_file():
+                raise FileNotFoundError(
+                    f"Không tìm thấy tệp 'version.json' tại nguồn cập nhật: {manifest_file}"
+                )
+            with open(manifest_file, "r", encoding="utf-8") as f:
+                raw_data = json.load(f)
+            parsed = _parse_manifest(raw_data, str(manifest_file))
+            if not parsed["is_remote_url"] and not Path(parsed["package_source"]).is_file():
+                raise FileNotFoundError(
+                    f"Không tìm thấy gói cập nhật '{parsed['file_name']}' tại: {parsed['package_source']}"
+                )
+
+        has_upd = is_newer_release(
+            cur["version"],
+            cur["build_id"],
+            parsed["version"],
+            parsed["build_id"],
+        )
+
+        result.update(
+            {
+                "ok": True,
+                "has_update": has_upd,
+                "remote_version": parsed["version"],
+                "remote_build_id": parsed["build_id"],
+                "notes": parsed["notes"],
+                "package_source": parsed["package_source"],
+                "sha256": parsed["sha256"],
+                "is_remote_url": parsed["is_remote_url"],
+            }
+        )
+        return result
+    except Exception as e:
+        result["error"] = f"Không thể kiểm tra cập nhật: {e}"
+        return result
+
+
+def validate_update_zip(zip_path: Path, expected_sha256: str = "") -> None:
+    """Xac minh tinh toan ven va cau truc hop le cua goi cap nhat .zip."""
+    if not zip_path.is_file():
+        raise FileNotFoundError(f"Không tìm thấy gói cập nhật: {zip_path}")
+
+    if expected_sha256:
+        actual = compute_sha256(zip_path)
+        if actual != expected_sha256.lower():
+            raise ValueError(
+                f"Mã kiểm tra SHA-256 không khớp (tệp có thể bị lỗi khi tải). "
+                f"Kỳ vọng: {expected_sha256[:12]}..., thực tế: {actual[:12]}..."
+            )
+
+    if not zipfile.is_zipfile(zip_path):
+        raise ValueError("Tệp cập nhật không phải định dạng ZIP hợp lệ.")
+
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        names = [n.replace("\\", "/") for n in zf.namelist()]
+        if MAIN_EXE_NAME not in names:
+            raise ValueError(
+                f"Gói cập nhật không hợp lệ: thiếu tệp thực thi '{MAIN_EXE_NAME}' ở thư mục gốc gói ZIP."
+            )
+        bad = zf.testzip()
+        if bad is not None:
+            raise ValueError(f"Gói cập nhật bị hỏng ở tệp: {bad}")
+
+
+def prepare_and_launch_inplace_update(
+    package_source: Union[str, Path],
+    is_remote_url: bool = False,
+    expected_sha256: str = "",
+    new_version: str = "",
+    progress_cb: Optional[Callable[[int, str], None]] = None,
+) -> Dict:
+    """
+    Tai / sao chep goi .zip -> kiem tra toan ven -> giai nen vao vung staging
+    -> khoi chay PowerShell Updater Helper ghi de truc tiep vao thu muc cai dat
+    va khoi dong lai ung dung sau khi ban cu thoat.
+    """
+    if not is_frozen():
+        return {
+            "ok": False,
+            "error": (
+                "Bạn đang chạy từ mã nguồn Python (chế độ phát triển). "
+                "Tính năng cập nhật tại chỗ chỉ áp dụng cho bản đã cài đặt (.exe) trên ổ C."
+            ),
+        }
+
+    install_dir = get_install_dir()
+    data_dir = get_data_dir()
+    staging_root = data_dir / "update_staging"
+    zip_local = staging_root / "update_package.zip"
+    extract_dir = staging_root / "extracted"
+
+    try:
+        if staging_root.exists():
+            shutil.rmtree(staging_root, ignore_errors=True)
+        staging_root.mkdir(parents=True, exist_ok=True)
+
+        if is_remote_url:
+            if progress_cb:
+                progress_cb(10, "Đang tải gói cập nhật từ máy chủ...")
+            _download_file(str(package_source), zip_local, progress_cb=progress_cb, timeout=15)
+        else:
+            src_path = Path(package_source)
+            if not src_path.is_file():
+                raise FileNotFoundError(f"Không tìm thấy tệp gói cập nhật: {src_path}")
+            if progress_cb:
+                progress_cb(25, "Đang sao chép gói cập nhật vào vùng đệm...")
+            shutil.copy2(src_path, zip_local)
+
+        if progress_cb:
+            progress_cb(75, "Đang kiểm tra toàn vẹn (SHA-256 & cấu trúc ZIP)...")
+        validate_update_zip(zip_local, expected_sha256=expected_sha256)
+
+        if progress_cb:
+            progress_cb(88, "Đang giải nén vào vùng đệm an toàn...")
+        extract_dir.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zip_local, "r") as zf:
+            zf.extractall(extract_dir)
+
+        if not (extract_dir / MAIN_EXE_NAME).is_file():
+            raise FileNotFoundError(f"Không tìm thấy {MAIN_EXE_NAME} sau khi giải nén.")
+
+        # Doc version moi tu build_meta.json trong goi neu chua truyen
+        meta_in_pkg = extract_dir / "build_meta.json"
+        if not new_version and meta_in_pkg.is_file():
+            try:
+                meta = json.loads(meta_in_pkg.read_text(encoding="utf-8"))
+                new_version = str(meta.get("version", "")).strip()
+            except Exception:
+                pass
+
+        if progress_cb:
+            progress_cb(96, "Đang kích hoạt trình cập nhật tại chỗ và khởi động lại ứng dụng...")
+
+        # Sinh script PowerShell an o %TEMP% de cho PID hien tai thoat, ghi de an toan, va mo lai app
+        helper_ps1 = Path(tempfile.gettempdir()) / f"thuyvan_apply_update_{os.getpid()}.ps1"
+        cur_pid = os.getpid()
+        main_exe_target = install_dir / MAIN_EXE_NAME
+        backup_dir = data_dir / "update_backup_prev"
+
+        def ps_q(s: Union[str, Path]) -> str:
+            return str(s).replace("'", "''")
+
+        ps_content = f"""$ErrorActionPreference = 'Stop'
+$appPid = {cur_pid}
+$installDir = '{ps_q(install_dir)}'
+$extractDir = '{ps_q(extract_dir)}'
+$stagingRoot = '{ps_q(staging_root)}'
+$backupDir = '{ps_q(backup_dir)}'
+$mainExe = '{ps_q(main_exe_target)}'
+$newVersion = '{ps_q(new_version)}'
+$uninstReg = 'HKCU:\\{UNINSTALL_REG_PATH}'
+$logFile = '{ps_q(data_dir / "last_update.log")}'
+
+function Write-Log($m) {{
+    $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
+    Add-Content -Path $logFile -Value "[$ts] $m" -Encoding UTF8
+}}
+
+Write-Log "Bat dau cap nhat tai cho vao $installDir (cho PID=$appPid thoat)..."
+
+# 1. Cho ung dung hien tai thoat han (toi da 20 giay)
+for ($i = 0; $i -lt 40; $i++) {{
+    $proc = Get-Process -Id $appPid -ErrorAction SilentlyContinue
+    if (-not $proc) {{ break }}
+    Start-Sleep -Milliseconds 500
+}}
+# Neu van con tien trinh trung ten trong thu muc cai dat, dong nhe
+Get-Process -Name 'ThuyVanDaiNinh' -ErrorAction SilentlyContinue | ForEach-Object {{
+    try {{
+        if ($_.Path -and ($_.Path -ieq $mainExe)) {{
+            Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+        }}
+    }} catch {{}}
+}}
+Start-Sleep -Milliseconds 800
+
+try {{
+    # 2. Sao luu nhanh ban cu de rollback neu loi
+    if (Test-Path $backupDir) {{ Remove-Item -Path $backupDir -Recurse -Force -ErrorAction SilentlyContinue }}
+    New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+    Copy-Item -Path (Join-Path $installDir '*') -Destination $backupDir -Recurse -Force -ErrorAction SilentlyContinue
+
+    # 3. Dong bo de toan bo tep moi vao thu muc cai dat (robocopy /MIR chi dong bo file chuong trinh, KHONG dung vao AppData)
+    $rc = Start-Process -FilePath 'robocopy.exe' -ArgumentList "`"$extractDir`" `"$installDir`" /E /IS /IT /R:3 /W:1 /NFL /NDL /NJH /NJS" -NoNewWindow -Wait -PassThru
+    if ($rc.ExitCode -ge 8) {{
+        throw "Robocopy tra ve ma loi $($rc.ExitCode)"
+    }}
+
+    # 4. Cap nhat DisplayVersion trong Windows Uninstall Registry
+    if ($newVersion -and (Test-Path $uninstReg)) {{
+        Set-ItemProperty -Path $uninstReg -Name 'DisplayVersion' -Value $newVersion -ErrorAction SilentlyContinue
+    }}
+
+    Write-Log "Cap nhat thanh cong! Khoi dong lai $mainExe"
+    Remove-Item -Path $backupDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -Path $stagingRoot -Recurse -Force -ErrorAction SilentlyContinue
+}} catch {{
+    Write-Log "LOI CAP NHAT: $($_.Exception.Message). Dang khoi phuc ban cu..."
+    if (Test-Path $backupDir) {{
+        Start-Process -FilePath 'robocopy.exe' -ArgumentList "`"$backupDir`" `"$installDir`" /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS" -NoNewWindow -Wait | Out-Null
+    }}
+}}
+
+# 5. Khoi dong lai ung dung sau khi cap nhat
+if (Test-Path $mainExe) {{
+    Start-Process -FilePath $mainExe -WorkingDirectory $installDir
+}}
+Start-Sleep -Seconds 1
+Remove-Item -Path $PSCommandPath -Force -ErrorAction SilentlyContinue
+"""
+        helper_ps1.write_text(ps_content, encoding="utf-8-sig")
+
+        subprocess.Popen(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-WindowStyle",
+                "Hidden",
+                "-File",
+                str(helper_ps1),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            | getattr(subprocess, "DETACHED_PROCESS", 0),
+        )
+
+        return {
+            "ok": True,
+            "restarting": True,
+            "new_version": new_version,
+            "message": "Đã chuẩn bị xong bản cập nhật. Ứng dụng đang tự động cài đè và khởi động lại...",
+        }
+    except Exception as e:
+        return {"ok": False, "error": f"Cập nhật thất bại: {e}"}

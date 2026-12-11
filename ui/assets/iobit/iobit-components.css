@@ -1,0 +1,1290 @@
+/* ==========================================================================
+   IObit UI Kit — Component Library (v1.0)
+   All classes use the `.io-*` namespace for safe embedding into any app.
+   Requires: iobit-tokens.css
+   ========================================================================== */
+
+.io-app,
+.io-app *,
+.io-app *::before,
+.io-app *::after {
+  box-sizing: border-box;
+}
+
+.io-app {
+  font-family: var(--io-font-sans);
+  font-size: var(--io-text-body);
+  color: var(--io-text-light);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ==========================================================================
+   Custom Auto-Hide Thin Scrollbar (matches VScroll / HScroll in list.ini)
+   ========================================================================== */
+.io-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.io-scroll:hover {
+  scrollbar-color: var(--io-scrollbar-thumb) transparent;
+}
+
+.io-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.io-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.io-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: var(--io-radius-pill);
+}
+
+.io-scroll:hover::-webkit-scrollbar-thumb {
+  background: var(--io-scrollbar-thumb);
+}
+
+.io-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--io-scrollbar-thumb-hover);
+}
+
+/* ==========================================================================
+   Typography & Links
+   ========================================================================== */
+.io-page-title {
+  margin: 0;
+  font-size: var(--io-text-page-title);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--io-text-light);
+  letter-spacing: -0.01em;
+}
+
+.io-link {
+  color: var(--io-link-green);
+  text-decoration: none;
+  font-size: var(--io-text-xs);
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  transition: color var(--io-duration-fast) var(--io-ease);
+}
+
+.io-link:hover {
+  color: var(--io-link-green-hover);
+  text-decoration: underline;
+}
+
+.io-link-muted {
+  color: var(--io-link-gray);
+}
+
+.io-link-muted:hover {
+  color: var(--io-link-gray-hover);
+}
+
+/* ==========================================================================
+   Pill Buttons (matches btn_green_*, btn_gray_*, btn_ogrange_* in main.ini)
+   ========================================================================== */
+.io-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--io-radius-pill);
+  border: 1px solid transparent;
+  padding: 0 20px;
+  font-family: var(--io-font-semibold);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  text-decoration: none;
+  transition:
+    background-color var(--io-duration-fast) var(--io-ease),
+    border-color var(--io-duration-fast) var(--io-ease),
+    color var(--io-duration-fast) var(--io-ease),
+    transform 80ms var(--io-ease),
+    box-shadow var(--io-duration-fast) var(--io-ease);
+}
+
+.io-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.io-btn:focus-visible {
+  outline: 2px solid var(--io-brand-primary);
+  outline-offset: 2px;
+}
+
+/* Button Sizes (exact heights from main.ini: 50 / 40 / 30 / 25) */
+.io-btn-lg {
+  height: 50px;
+  padding: 0 28px;
+  font-family: var(--io-font-sans);
+  font-size: var(--io-text-btn-lg);
+  font-weight: 700;
+}
+
+.io-btn-md {
+  height: 40px;
+  padding: 0 22px;
+  font-size: var(--io-text-body);
+}
+
+.io-btn-sm {
+  height: 30px;
+  padding: 0 16px;
+  font-size: var(--io-text-sm);
+}
+
+.io-btn-xs {
+  height: 25px;
+  padding: 0 12px;
+  font-size: var(--io-text-xs);
+  font-weight: 500;
+}
+
+/* Primary Emphasize Green */
+.io-btn-primary {
+  background-color: var(--io-btn-emphasize-normal);
+  color: var(--io-text-on-brand);
+  border-color: var(--io-btn-green-border);
+}
+
+.io-btn-primary:hover:not(:disabled) {
+  background-color: var(--io-btn-emphasize-hover);
+}
+
+/* Ordinary Gray */
+.io-btn-secondary {
+  background-color: var(--io-btn-ordinary-normal);
+  color: var(--io-text-light);
+  border-color: transparent;
+}
+
+.io-btn-secondary:hover:not(:disabled) {
+  background-color: var(--io-btn-ordinary-hover);
+}
+
+/* Warning / Orange CTA */
+.io-btn-warning {
+  background-color: var(--io-btn-warning-normal);
+  color: var(--io-text-on-warning);
+  border-color: var(--io-btn-warning-border);
+}
+
+.io-btn-warning:hover:not(:disabled) {
+  background-color: var(--io-btn-warning-hover);
+}
+
+/* Soft Tinted Semantic Buttons */
+.io-btn-soft-green {
+  background-color: var(--io-btn-green-soft-normal);
+  color: var(--io-brand-primary);
+  border-color: transparent;
+}
+
+.io-btn-soft-green:hover:not(:disabled) {
+  background-color: var(--io-btn-green-soft-hover);
+}
+
+.io-btn-soft-orange {
+  background-color: var(--io-btn-org-soft-normal);
+  color: var(--io-warning);
+}
+
+.io-btn-soft-orange:hover:not(:disabled) {
+  background-color: var(--io-btn-org-soft-hover);
+}
+
+.io-btn-soft-danger {
+  background-color: var(--io-btn-red-soft-normal);
+  color: var(--io-danger);
+}
+
+.io-btn-soft-danger:hover:not(:disabled) {
+  background-color: var(--io-btn-red-soft-hover);
+}
+
+/* Outline Border Badges / Buttons (btn_green_broder & btn_ogrange_broder) */
+.io-btn-outline-green {
+  background-color: transparent;
+  color: var(--io-link-green);
+  border-color: var(--io-brand-border);
+}
+
+.io-btn-outline-green:hover:not(:disabled) {
+  background-color: var(--io-btn-green-soft-normal);
+  border-color: var(--io-brand-primary);
+}
+
+.io-btn-outline-orange {
+  background-color: transparent;
+  color: var(--io-warning);
+  border-color: var(--io-warning);
+}
+
+.io-btn-outline-orange:hover:not(:disabled) {
+  background-color: var(--io-btn-org-soft-normal);
+}
+
+/* Disabled State */
+.io-btn:disabled,
+.io-btn.is-disabled {
+  background-color: transparent;
+  border-color: var(--io-btn-disable);
+  color: var(--io-text-disable);
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+/* Icon-Only Action Button (e.g. row uninstall/trash button) */
+.io-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--io-radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--io-text-primary);
+  cursor: pointer;
+  transition: all var(--io-duration-fast) var(--io-ease);
+}
+
+.io-icon-btn:hover {
+  background-color: var(--io-btn-green-soft-normal);
+  color: var(--io-brand-primary);
+}
+
+.io-icon-btn.is-danger:hover {
+  background-color: var(--io-btn-red-soft-normal);
+  color: var(--io-danger);
+}
+
+/* Window Control Buttons (50x50 main / 32x32 dialog) */
+.io-win-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--io-text-primary);
+  cursor: pointer;
+  transition: background-color var(--io-duration-fast) var(--io-ease), color var(--io-duration-fast) var(--io-ease);
+}
+
+.io-win-btn:hover {
+  background-color: var(--io-item-hover);
+  color: var(--io-text-white);
+}
+
+.io-win-btn.is-close:hover {
+  background-color: var(--io-danger);
+  color: #FFFFFF;
+}
+
+.io-win-btn-sm {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+/* ==========================================================================
+   Filter Pill Tags (matches btn_menu_tag: height 24-25px, round 25)
+   ========================================================================== */
+.io-tag-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.io-tag-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 25px;
+  padding: 0 12px;
+  border-radius: var(--io-radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--io-text-primary);
+  font-family: var(--io-font-sans);
+  font-size: var(--io-text-xs);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--io-duration-fast) var(--io-ease);
+}
+
+.io-tag-pill:hover {
+  background-color: var(--io-surface-default);
+  color: var(--io-text-light);
+}
+
+.io-tag-pill.is-active {
+  background-color: var(--io-surface-dark);
+  border-color: var(--io-brand-primary);
+  color: var(--io-brand-primary);
+  font-weight: 600;
+}
+
+.io-tag-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: var(--io-danger);
+  display: inline-block;
+}
+
+/* ==========================================================================
+   Search Pill Input (matches pnl_Search: 300x30, RoundSize=30)
+   ========================================================================== */
+.io-search-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 300px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 10px 0 12px;
+  border-radius: var(--io-radius-pill);
+  background-color: var(--io-surface-dark);
+  border: 1px solid var(--io-listview-item-border);
+  transition: border-color var(--io-duration-fast) var(--io-ease), box-shadow var(--io-duration-fast) var(--io-ease);
+}
+
+.io-search-pill:hover,
+.io-search-pill:focus-within {
+  border-color: var(--io-brand-dark);
+}
+
+.io-search-pill:focus-within {
+  box-shadow: 0 0 0 2px rgba(66, 222, 122, 0.14);
+}
+
+.io-search-icon {
+  display: inline-flex;
+  color: var(--io-text-primary);
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+.io-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--io-text-light);
+  font-family: var(--io-font-sans);
+  font-size: var(--io-text-sm);
+}
+
+.io-search-input::placeholder {
+  color: var(--io-text-primary);
+}
+
+.io-search-clear {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--io-text-primary);
+  cursor: pointer;
+  padding: 0;
+}
+
+.io-search-clear:hover {
+  color: var(--io-warning);
+}
+
+.io-search-pill.has-value .io-search-clear {
+  display: inline-flex;
+}
+
+/* ==========================================================================
+   Sort / Filter Dropdown Pill (matches frameSortBy: 180x28, RoundSize=28)
+   ========================================================================== */
+.io-dropdown {
+  position: relative;
+  display: inline-block;
+}
+
+.io-sort-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 180px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--io-radius-pill);
+  background-color: var(--io-surface-dark);
+  border: 1px solid var(--io-listview-border);
+  font-family: var(--io-font-sans);
+  font-size: var(--io-text-xs);
+  color: var(--io-text-primary);
+  cursor: pointer;
+  transition: border-color var(--io-duration-fast) var(--io-ease);
+}
+
+.io-sort-pill:hover,
+.io-dropdown.is-open .io-sort-pill {
+  border-color: var(--io-brand-dark);
+}
+
+.io-sort-pill-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.io-sort-pill-value {
+  color: var(--io-text-light);
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   Skin Context / Dropdown Menu (matches RdSkinMenu in main.ini)
+   ========================================================================== */
+.io-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: var(--io-radius-menu);
+  background-color: var(--io-surface-dark);
+  box-shadow: var(--io-shadow-menu);
+  font-family: var(--io-font-sans);
+  z-index: 900;
+  display: none;
+  animation: ioFadeSlideIn 140ms var(--io-ease);
+}
+
+.io-menu.is-right {
+  left: auto;
+  right: 0;
+}
+
+.io-dropdown.is-open > .io-menu,
+.io-menu.is-open {
+  display: block;
+}
+
+.io-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--io-text-primary);
+  font-family: var(--io-font-sans);
+  font-size: var(--io-text-xs);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.io-menu-item:hover:not(:disabled) {
+  background-color: var(--io-item-hover);
+  color: var(--io-text-white);
+}
+
+.io-menu-item.is-selected {
+  color: var(--io-brand-primary);
+  font-weight: 600;
+}
+
+.io-menu-item:disabled {
+  color: var(--io-text-disable);
+  cursor: not-allowed;
+}
+
+.io-menu-sep {
+  height: 1px;
+  margin: 5px 4px;
+  background-color: var(--io-surface-default);
+}
+
+/* ==========================================================================
+   Checkbox, Radio & Switch (matches RdCheckbox, RdRadiobox, switch_on/off)
+   ========================================================================== */
+.io-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  font-size: var(--io-text-sm);
+  color: var(--io-text-light);
+}
+
+.io-check input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.io-check-box {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid var(--io-link-gray);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all var(--io-duration-fast) var(--io-ease);
+}
+
+.io-check:hover .io-check-box {
+  border-color: var(--io-brand-primary);
+}
+
+.io-check input:checked + .io-check-box {
+  background-color: var(--io-brand-primary);
+  border-color: var(--io-brand-primary);
+}
+
+.io-check input:checked + .io-check-box::after {
+  content: "";
+  width: 4px;
+  height: 8px;
+  border: solid var(--io-text-on-brand);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translate(-0.5px, -0.5px);
+}
+
+.io-check input:indeterminate + .io-check-box {
+  background-color: var(--io-brand-primary);
+  border-color: var(--io-brand-primary);
+}
+
+.io-check input:indeterminate + .io-check-box::after {
+  content: "";
+  width: 8px;
+  height: 2px;
+  background-color: var(--io-text-on-brand);
+  border-radius: 1px;
+}
+
+.io-check input:disabled + .io-check-box {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Radio */
+.io-radio-box {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--io-link-gray);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all var(--io-duration-fast) var(--io-ease);
+}
+
+.io-check:hover .io-radio-box {
+  border-color: var(--io-brand-primary);
+}
+
+.io-check input:checked + .io-radio-box {
+  border-color: var(--io-brand-primary);
+}
+
+.io-check input:checked + .io-radio-box::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--io-brand-primary);
+}
+
+/* Toggle Switch */
+.io-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  font-size: var(--io-text-sm);
+  color: var(--io-text-light);
+}
+
+.io-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.io-switch-track {
+  position: relative;
+  width: 38px;
+  height: 20px;
+  border-radius: var(--io-radius-pill);
+  background-color: var(--io-btn-ordinary-normal);
+  transition: background-color var(--io-duration-fast) var(--io-ease);
+  flex-shrink: 0;
+}
+
+.io-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform var(--io-duration-fast) var(--io-ease);
+}
+
+.io-switch input:checked + .io-switch-track {
+  background-color: var(--io-brand-primary);
+}
+
+.io-switch input:checked + .io-switch-track::after {
+  transform: translateX(18px);
+}
+
+/* Text Input & Native-Style Combobox (RdCombobox) */
+.io-input,
+.io-select {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background-color: var(--io-surface-dark);
+  border: 1px solid var(--io-line);
+  color: var(--io-text-light);
+  font-family: var(--io-font-sans);
+  font-size: var(--io-text-sm);
+  outline: none;
+  transition: border-color var(--io-duration-fast) var(--io-ease);
+}
+
+.io-input:focus,
+.io-select:focus {
+  border-color: var(--io-brand-primary);
+}
+
+/* ==========================================================================
+   ListView (matches ListViewMain in list.ini: ItemHeight=54, Header=surface_light_a)
+   ========================================================================== */
+.io-listview {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background-color: var(--io-surface-default);
+}
+
+.io-list-header {
+  display: grid;
+  grid-template-columns: 36px 1fr 90px 100px 96px 44px;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background-color: var(--io-surface-light-a);
+  color: var(--io-text-primary);
+  font-size: var(--io-text-sm);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.io-list-body {
+  flex: 1;
+  min-height: 0;
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.io-list-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px 4px;
+  font-size: var(--io-text-sm);
+  color: var(--io-text-light);
+}
+
+.io-list-group::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background-color: var(--io-line);
+}
+
+.io-list-row {
+  display: grid;
+  grid-template-columns: 36px 1fr 90px 100px 96px 44px;
+  align-items: center;
+  min-height: var(--io-row-h);
+  padding: 6px 12px;
+  border-radius: var(--io-radius-row);
+  border: 1px solid transparent;
+  background-color: transparent;
+  cursor: pointer;
+  transition: background-color var(--io-duration-fast) var(--io-ease), border-color var(--io-duration-fast) var(--io-ease);
+}
+
+.io-list-row:hover {
+  background-color: var(--io-item-hover);
+}
+
+.io-list-row.is-selected {
+  background-color: var(--io-item-selected);
+  border-color: rgba(66, 222, 122, 0.25);
+}
+
+.io-app-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.io-app-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.io-app-meta {
+  min-width: 0;
+}
+
+.io-app-name {
+  font-size: var(--io-text-body);
+  font-weight: 600;
+  color: var(--io-text-light);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.io-app-sub {
+  font-size: var(--io-text-xs);
+  color: var(--io-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.io-cell-muted {
+  font-size: var(--io-text-sm);
+  color: var(--io-text-primary);
+}
+
+/* Star Rating (matches ico_star_green / ico_star_white) */
+.io-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+
+.io-star-on {
+  color: var(--io-brand-primary);
+}
+
+.io-star-off {
+  color: var(--io-line);
+}
+
+/* Status Badges */
+.io-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--io-radius-pill);
+  font-size: var(--io-text-micro);
+  font-weight: 600;
+}
+
+.io-badge-green {
+  background-color: var(--io-btn-green-soft-normal);
+  color: var(--io-brand-primary);
+}
+
+.io-badge-orange {
+  background-color: var(--io-btn-org-soft-normal);
+  color: var(--io-warning);
+}
+
+.io-badge-danger {
+  background-color: var(--io-btn-red-soft-normal);
+  color: var(--io-danger);
+}
+
+.io-badge-blue {
+  background-color: var(--io-btn-blue-soft-hover);
+  color: var(--io-blue);
+}
+
+/* ==========================================================================
+   Progress Bars (Linear & Circular — matches progressBar_loading & ring)
+   ========================================================================== */
+.io-progress {
+  width: 100%;
+  height: 10px;
+  border-radius: var(--io-radius-pill);
+  background-color: var(--io-surface-light-b);
+  overflow: hidden;
+}
+
+.io-progress-sm {
+  height: 6px;
+}
+
+.io-progress-fill {
+  height: 100%;
+  border-radius: var(--io-radius-pill);
+  background: linear-gradient(90deg, var(--io-brand-dark), var(--io-brand-primary));
+  transition: width 260ms var(--io-ease);
+}
+
+.io-progress-danger .io-progress-fill {
+  background: linear-gradient(90deg, #B91C1C, var(--io-danger));
+}
+
+.io-progress-warning .io-progress-fill {
+  background: linear-gradient(90deg, var(--io-btn-warning-normal), var(--io-warning));
+}
+
+/* Circular Progress Ring */
+.io-ring {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.io-ring svg {
+  transform: rotate(-90deg);
+}
+
+.io-ring-track {
+  fill: none;
+  stroke: var(--io-surface-light-b);
+  stroke-width: 9;
+}
+
+.io-ring-fill {
+  fill: none;
+  stroke: var(--io-brand-primary);
+  stroke-width: 9;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 300ms var(--io-ease), stroke 220ms ease;
+}
+
+.io-ring-label {
+  position: absolute;
+  text-align: center;
+}
+
+.io-ring-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--io-text-white);
+  line-height: 1.1;
+}
+
+.io-ring-sub {
+  font-size: var(--io-text-micro);
+  color: var(--io-text-primary);
+  margin-top: 2px;
+}
+
+/* ==========================================================================
+   Toolbox Cards (matches FramePageTools: 170x180 cards) & Health Items
+   ========================================================================== */
+.io-tool-card {
+  width: 170px;
+  min-height: 180px;
+  padding: 18px 12px 14px;
+  border-radius: var(--io-radius-card);
+  background-color: var(--io-surface-light-a);
+  border: 1px solid var(--io-listview-item-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: all var(--io-duration-base) var(--io-ease);
+}
+
+.io-tool-card:hover {
+  background-color: var(--io-surface-light-b);
+  border-color: var(--io-brand-primary);
+  transform: translateY(-3px);
+  box-shadow: var(--io-shadow-card-hover);
+}
+
+.io-tool-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background-color: var(--io-btn-green-soft-normal);
+  color: var(--io-brand-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.io-tool-title {
+  font-size: var(--io-text-body);
+  font-weight: 600;
+  color: var(--io-text-light);
+  line-height: 1.25;
+}
+
+.io-tool-desc {
+  font-size: var(--io-text-xs);
+  color: var(--io-text-primary);
+  line-height: 1.35;
+}
+
+/* Health Check Row (matches Frame_HealthCheckItem) */
+.io-health-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background-color: var(--io-surface-light-a);
+  border: 1px solid transparent;
+  transition: background-color var(--io-duration-fast) var(--io-ease), border-color var(--io-duration-fast) var(--io-ease);
+}
+
+.io-health-item:hover {
+  background-color: var(--io-item-hover);
+  border-color: var(--io-line);
+}
+
+.io-health-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.io-health-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.io-health-title {
+  font-size: var(--io-text-body);
+  font-weight: 600;
+  color: var(--io-text-light);
+}
+
+.io-health-desc {
+  font-size: var(--io-text-xs);
+  color: var(--io-text-primary);
+  margin-top: 3px;
+}
+
+/* Info / News Banner (matches pnl_LastNews: height 60, RoundSize=8) */
+.io-news-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 10px 16px;
+  border-radius: var(--io-radius-menu);
+  background-color: var(--io-surface-dark);
+  border: 1px solid var(--io-listview-item-border);
+}
+
+/* ==========================================================================
+   Modals & Message Dialogs (frmSetting: 790x500 | frmMessageBox: 540x320)
+   ========================================================================== */
+.io-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: var(--io-backdrop);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 1000;
+}
+
+.io-modal-backdrop.is-open {
+  display: flex;
+  animation: ioFadeIn 160ms ease;
+}
+
+.io-modal-settings {
+  width: min(790px, 100%);
+  height: min(500px, 90vh);
+  border-radius: var(--io-radius-modal);
+  background-color: var(--io-surface-dark);
+  box-shadow: var(--io-shadow-modal);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: ioPopIn 180ms var(--io-ease);
+}
+
+.io-modal-topbar {
+  height: 47px;
+  padding: 0 10px 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: var(--io-surface-dark);
+  border-bottom: 1px solid var(--io-listview-item-border);
+  flex-shrink: 0;
+}
+
+.io-modal-title {
+  font-size: var(--io-text-sm);
+  font-weight: 600;
+  color: var(--io-text-light);
+}
+
+.io-modal-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.io-settings-nav {
+  width: 170px;
+  flex-shrink: 0;
+  padding: 12px 8px;
+  background-color: var(--io-surface-default);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.io-settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--io-text-primary);
+  font-family: var(--io-font-sans);
+  font-size: var(--io-text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: all var(--io-duration-fast) var(--io-ease);
+}
+
+.io-settings-nav-item:hover {
+  background-color: var(--io-item-hover);
+  color: var(--io-text-light);
+}
+
+.io-settings-nav-item.is-active {
+  background-color: var(--io-item-selected);
+  color: var(--io-brand-primary);
+  font-weight: 600;
+}
+
+.io-settings-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.io-settings-content {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px;
+}
+
+.io-settings-footer {
+  padding: 14px 24px;
+  border-top: 1px solid var(--io-listview-item-border);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* Message Dialog (frmMessageBox: 540x320) */
+.io-dialog {
+  width: min(540px, 100%);
+  min-height: 290px;
+  border-radius: var(--io-radius-modal);
+  background-color: var(--io-surface-dark);
+  box-shadow: var(--io-shadow-modal);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: ioPopIn 180ms var(--io-ease);
+}
+
+.io-dialog-header {
+  height: 38px;
+  padding: 0 6px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.io-dialog-body {
+  flex: 1;
+  padding: 16px 40px 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.io-dialog-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--io-btn-org-soft-normal);
+  color: var(--io-warning);
+}
+
+.io-dialog-msg {
+  font-size: var(--io-text-body);
+  color: var(--io-text-light);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.io-dialog-sub {
+  font-size: var(--io-text-sm);
+  color: var(--io-text-primary);
+  margin: 0;
+}
+
+.io-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+/* ==========================================================================
+   Toast Notifications
+   ========================================================================== */
+.io-toast-stack {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: var(--io-font-sans);
+  z-index: 1200;
+  pointer-events: none;
+}
+
+.io-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 260px;
+  max-width: 380px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background-color: var(--io-surface-light-b);
+  color: var(--io-text-light);
+  border: 1px solid var(--io-line);
+  box-shadow: var(--io-shadow-menu);
+  font-size: var(--io-text-sm);
+  animation: ioFadeSlideIn 180ms var(--io-ease);
+}
+
+.io-toast-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--io-brand-primary);
+  flex-shrink: 0;
+}
+
+.io-toast.is-warning .io-toast-dot {
+  background-color: var(--io-warning);
+}
+
+.io-toast.is-danger .io-toast-dot {
+  background-color: var(--io-danger);
+}
+
+/* ==========================================================================
+   Keyframes
+   ========================================================================== */
+@keyframes ioFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ioFadeSlideIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ioPopIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}

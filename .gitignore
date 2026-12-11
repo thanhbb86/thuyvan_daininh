@@ -1,0 +1,26 @@
+# Bao mat - Khong bao gio commit khoa xac thuc Google
+service_account.json
+credentials.json
+token.json
+.env
+
+# Du lieu runtime & xuat bao cao
+output/
+webview_cache/
+*.tmp
+*.log
+
+# Build PyInstaller & Installer
+build/
+dist/
+dist_installer/
+installer/payload.zip
+*.spec.bak
+
+# Python & OS
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db

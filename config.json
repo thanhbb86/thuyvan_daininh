@@ -1,0 +1,16 @@
+{
+  "spreadsheet_url": "https://docs.google.com/spreadsheets/d/1svsI6nDeHqInJ_P0wzIFCv5W1R34ZAK0udFRjKY54K8/edit?gid=0#gid=0",
+  "spreadsheet_id": "1svsI6nDeHqInJ_P0wzIFCv5W1R34ZAK0udFRjKY54K8",
+  "sheet_name": "daininh",
+  "reservoir_id": 45,
+  "reservoir_name": "Đại Ninh",
+  "sync_interval_minutes": 60,
+  "auto_sync_enabled": false,
+  "minimize_to_tray_on_close": true,
+  "start_with_windows": false,
+  "notify_on_success": true,
+  "notify_on_error": true,
+  "notification_timeout_seconds": 10,
+  "archive_sheet_name": "data_daininh",
+  "output_dir": "output"
+}

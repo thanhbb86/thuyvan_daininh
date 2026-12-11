@@ -1,0 +1,41 @@
+======================================================================
+  HƯỚNG DẪN CÀI ĐẶT & SỬ DỤNG — THỦY VĂN ĐẠI NINH v2.0 (IObit UI)
+======================================================================
+
+1. CÀI ĐẶT TRÊN MÁY TÍNH KHÁC (KHÔNG CẦN CÀI PYTHON):
+----------------------------------------------------------------------
+- Chép file duy nhất:
+      dist_installer\Setup_ThuyVanDaiNinh.exe
+  sang máy tính đích (Windows 10 / Windows 11).
+- Chạy `Setup_ThuyVanDaiNinh.exe` -> Mặc định cài trực tiếp vào `C:\ThuyVanDaiNinh`
+  (không cần quyền Administrator, có thể đổi thư mục trên giao diện cài đặt).
+- Bộ cài tự động tạo Shortcut ngoài Desktop, Start Menu, mục Gỡ cài đặt chuẩn
+  trong Windows Settings và tùy chọn tự khởi động cùng Windows (--minimized).
+- Mẹo triển khai nhanh: Nếu đặt file `service_account.json` cùng thư mục với
+  `Setup_ThuyVanDaiNinh.exe` khi cài, bộ cài sẽ tự động nạp khóa vào vùng dữ liệu
+  Sandbox (%LOCALAPPDATA%\ThuyVanDaiNinh\service_account.json).
+
+2. CẤU HÌNH GOOGLE SERVICE ACCOUNT (CHẠY NGẦM 24/7 KHÔNG HẾT HẠN):
+----------------------------------------------------------------------
+- Tạo Service Account trên Google Cloud Console (bật Google Sheets API & Google Drive API),
+  tải file JSON Key về máy.
+- Mở ứng dụng -> vào mục "Cài đặt" -> bấm "Nhập file JSON" (hoặc "Dán JSON thủ công").
+- Bấm "Sao chép Email" (dạng ...@...iam.gserviceaccount.com) -> mở Google Sheet
+  -> bấm "Chia sẻ (Share)" -> dán email đó với quyền "Người chỉnh sửa (Editor)".
+- Bấm "Kiểm tra kết nối Sheet" để xác nhận hoàn tất.
+
+3. CHẠY TRỰC TIẾP TỪ MÃ NGUỒN PYTHON (MÁY PHÁT TRIỂN):
+----------------------------------------------------------------------
+- Cài thư viện (1 lần): `Cai_Dat_Thu_Vien.bat` hoặc `pip install -r requirements.txt`
+- Khởi chạy ẩn console: `Chay_Bang_Python.bat` hoặc `Khoi_Dong_An.vbs`
+- Chạy chế độ debug: `Chay_Co_Console_Debug.bat`
+- Đóng gói lại bộ cài đặt .exe sau khi sửa code:
+      pyinstaller --clean --noconfirm build_exe.spec
+      python installer/build_installer.py
+
+4. ĐỒNG BỘ LƯU TRỮ RIÊNG (CLI TOOL):
+----------------------------------------------------------------------
+- Đồng bộ hôm nay: python sync_archive.py
+- Chép từ sheet daininh sang data_daininh: python sync_archive.py --from-sheet
+- Điền bù khoảng ngày: python sync_archive.py --start 01/12/2026 --end 11/12/2026
+======================================================================

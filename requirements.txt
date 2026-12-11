@@ -1,0 +1,9 @@
+# Cac thu vien can thiet de chay truc tiep tu ma nguon Python:
+pywebview>=5.0.0
+pandas>=2.0.0
+openpyxl>=3.1.0
+requests>=2.28.0
+gspread>=6.0.0
+google-auth>=2.20.0
+pystray>=0.19.0
+pillow>=10.0.0

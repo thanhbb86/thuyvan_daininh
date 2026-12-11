@@ -1,0 +1,197 @@
+/* ==========================================================================
+   IObit UI Kit — Design Tokens (v1.0)
+   Extracted from IObit Uninstaller v16.1.0.4 (skinID=016: classic & white)
+   Usage: Set data-theme="classic" (Dark) or data-theme="white" (Light) on <html> or .io-app
+   ========================================================================== */
+
+:root,
+[data-theme="classic"] {
+  /* --- Surface Hierarchy --- */
+  --io-surface-dark: #0A0A0A;
+  --io-surface-default: #191919;
+  --io-surface-light-a: #1F1F1F;
+  --io-surface-light-b: #292929;
+
+  /* --- Brand & Accent --- */
+  --io-brand-primary: #42DE7A;
+  --io-brand-dark: #007C19;
+  --io-brand-border: #007C19;
+  --io-link-green: #3ED976;
+  --io-link-green-hover: #4BE783;
+
+  /* --- Typography Colors --- */
+  --io-text-white: #FFFFFF;
+  --io-text-light: #D9D9D9;
+  --io-text-primary: #989898;
+  --io-link-gray: #858585;
+  --io-link-gray-hover: #999999;
+  --io-text-disable: #555555;
+  --io-text-disable-raw: #333333;
+  --io-text-on-brand: #083A0F;
+  --io-text-on-warning: #72320A;
+
+  /* --- Semantic Colors --- */
+  --io-warning: #F2994A;
+  --io-danger: #FF0054;
+  --io-blue: #4DACFF;
+  --io-color-black: #000000;
+  --io-line: #383838;
+
+  /* --- Interactive States & Buttons --- */
+  --io-item-selected: #172E23;
+  --io-item-hover: #262626;
+  --io-btn-disable: #262626;
+
+  --io-btn-emphasize-normal: #3FDD78;
+  --io-btn-emphasize-hover: #41E57D;
+  --io-btn-green-border: rgba(0, 0, 0, 0.45);
+  --io-btn-green-soft-normal: #172E23;
+  --io-btn-green-soft-hover: #1E3E2E;
+
+  --io-btn-ordinary-normal: #333333;
+  --io-btn-ordinary-hover: #3B3B3B;
+
+  --io-btn-warning-normal: #DE9C16;
+  --io-btn-warning-hover: #FFB319;
+  --io-btn-warning-border: #D69615;
+
+  --io-btn-org-soft-normal: #4A3624;
+  --io-btn-org-soft-hover: #61432A;
+
+  --io-btn-red-soft-normal: #301C1C;
+  --io-btn-red-soft-hover: #6C4032;
+
+  --io-btn-blue-soft-hover: #142F47;
+
+  --io-btn-active-bg: #0A0A0A;
+  --io-btn-active-text: #FFFFFF;
+
+  /* --- ListView & Borders --- */
+  --io-listview-border: #0A0A0A;
+  --io-listview-item-border: #1F1F1F;
+  --io-multi-app-bg: rgba(0, 0, 0, 0.40);
+
+  /* --- Shadows & Elevation --- */
+  --io-shadow-window: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --io-shadow-modal: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --io-shadow-menu: 0 12px 28px rgba(0, 0, 0, 0.6), 0 0 0 1px #2A2A2A;
+  --io-shadow-card-hover: 0 8px 20px rgba(0, 0, 0, 0.35);
+  --io-scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --io-scrollbar-thumb-hover: rgba(255, 255, 255, 0.30);
+  --io-backdrop: rgba(0, 0, 0, 0.65);
+
+  /* --- Typography Scale --- */
+  --io-font-sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
+  --io-font-semibold: 'Segoe UI Semibold', 'Segoe UI', system-ui, sans-serif;
+  --io-text-page-title: 20px;
+  --io-text-btn-lg: 16px;
+  --io-text-empty: 15px;
+  --io-text-body: 14px;
+  --io-text-sm: 13px;
+  --io-text-xs: 12px;
+  --io-text-micro: 11px;
+
+  /* --- Layout Dimensions --- */
+  --io-window-w: 1130px;
+  --io-window-h: 700px;
+  --io-window-min-w: 942px;
+  --io-window-min-h: 650px;
+  --io-topbar-h: 73px;
+  --io-rail-w: 102px;
+  --io-page-header-h: 46px;
+  --io-stage-pad: 25px;
+  --io-detail-w: 276px;
+  --io-row-h: 54px;
+  --io-row-sm-h: 32px;
+
+  /* --- Border Radii --- */
+  --io-radius-window: 20px;
+  --io-radius-stage: 20px;
+  --io-radius-card: 14px;
+  --io-radius-modal: 12px;
+  --io-radius-row: 10px;
+  --io-radius-menu: 8px;
+  --io-radius-progress: 4px;
+  --io-radius-pill: 9999px;
+
+  /* --- Motion --- */
+  --io-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --io-duration-fast: 140ms;
+  --io-duration-base: 220ms;
+}
+
+[data-theme="white"] {
+  /* --- Surface Hierarchy --- */
+  --io-surface-dark: #F6F6F8;
+  --io-surface-default: #E8E8ED;
+  --io-surface-light-a: #F2F2F2;
+  --io-surface-light-b: #F7F7F7;
+
+  /* --- Brand & Accent --- */
+  --io-brand-primary: #229954;
+  --io-brand-dark: #007C19;
+  --io-brand-border: #74AD74;
+  --io-link-green: #3B9650;
+  --io-link-green-hover: #3FA156;
+
+  /* --- Typography Colors --- */
+  --io-text-white: #000000;
+  --io-text-light: #212121;
+  --io-text-primary: #474747;
+  --io-link-gray: #474747;
+  --io-link-gray-hover: #616161;
+  --io-text-disable: #9A9A9C;
+  --io-text-disable-raw: #B6B6B7;
+  --io-text-on-brand: #FFFFFF;
+  --io-text-on-warning: #FFFFFF;
+
+  /* --- Semantic Colors --- */
+  --io-warning: #FF7800;
+  --io-danger: #C84A4C;
+  --io-blue: #4DACFF;
+  --io-color-black: #FFFFFF;
+  --io-line: #D2D2D7;
+
+  /* --- Interactive States & Buttons --- */
+  --io-item-selected: #E1EAE3;
+  --io-item-hover: #FFFFFF;
+  --io-btn-disable: #D4D4D8;
+
+  --io-btn-emphasize-normal: #3B9650;
+  --io-btn-emphasize-hover: #3FA156;
+  --io-btn-green-border: rgba(15, 80, 28, 0.45);
+  --io-btn-green-soft-normal: #E2F4EB;
+  --io-btn-green-soft-hover: #D5E5DD;
+
+  --io-btn-ordinary-normal: #CCCCCC;
+  --io-btn-ordinary-hover: #D8D8D8;
+
+  --io-btn-warning-normal: #FF7800;
+  --io-btn-warning-hover: #FF851A;
+  --io-btn-warning-border: #BA8212;
+
+  --io-btn-org-soft-normal: #F8E3D2;
+  --io-btn-org-soft-hover: #F0DBCB;
+
+  --io-btn-red-soft-normal: #FFD8D8;
+  --io-btn-red-soft-hover: #E5C2C2;
+
+  --io-btn-blue-soft-hover: #D1E2F0;
+
+  --io-btn-active-bg: #0A0A0A;
+  --io-btn-active-text: #FFFFFF;
+
+  /* --- ListView & Borders --- */
+  --io-listview-border: #E1E1E5;
+  --io-listview-item-border: #E1E1E5;
+  --io-multi-app-bg: rgba(255, 255, 255, 0.40);
+
+  /* --- Shadows & Elevation --- */
+  --io-shadow-window: 0 24px 64px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --io-shadow-modal: 0 20px 48px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --io-shadow-menu: 0 10px 26px rgba(15, 23, 42, 0.14), 0 0 0 1px #DCDCE2;
+  --io-shadow-card-hover: 0 8px 20px rgba(15, 23, 42, 0.09);
+  --io-scrollbar-thumb: rgba(0, 0, 0, 0.18);
+  --io-scrollbar-thumb-hover: rgba(0, 0, 0, 0.34);
+  --io-backdrop: rgba(15, 23, 42, 0.42);
+}

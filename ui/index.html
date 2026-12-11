@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="classic">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thủy Văn Đại Ninh — Giám Sát & Đồng Bộ EVN</title>
+  <link rel="stylesheet" href="assets/iobit/iobit-tokens.css">
+  <link rel="stylesheet" href="assets/iobit/iobit-components.css">
+  <link rel="stylesheet" href="assets/iobit/iobit-layout.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="io-host-body is-fullscreen-host">
+  <div class="io-app io-window is-fullscreen">
+
+    <!-- ================================================================
+         TOPBAR (73px)
+         ================================================================ -->
+    <header class="io-topbar">
+      <div class="io-topbar-left">
+        <div class="tv-logo-wrap">
+          <img src="assets/app_logo.png" alt="Logo Đại Ninh" class="tv-logo-img" onerror="this.style.display='none'">
+        </div>
+        <div class="io-brand-text">
+          <span class="io-brand-name">Thủy Văn Đại Ninh</span>
+          <span class="io-brand-sub" id="topbar-sub">Hồ Đại Ninh (ID: 45) • Service Account</span>
+        </div>
+      </div>
+
+      <div class="io-topbar-center">
+        <div class="tv-status-strip">
+          <span class="io-badge io-badge-orange" id="pill-sa-status" title="Trạng thái Google Service Account">
+            <span class="tv-dot"></span>
+            <span id="pill-sa-text">Đang kiểm tra khóa...</span>
+          </span>
+          <span class="io-badge io-badge-blue" id="pill-auto-status" title="Trạng thái tự động đồng bộ theo giờ">
+            <span class="tv-dot"></span>
+            <span id="pill-auto-text">Tự động: Tắt</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="io-topbar-right">
+        <button class="io-btn io-btn-sm io-btn-soft-orange" id="btn-check-update-top" title="Kiểm tra & tự động cập nhật ứng dụng tại chỗ (không cần gỡ bản cũ)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          <span id="btn-update-top-label">Cập Nhật</span>
+        </button>
+        <button class="io-btn io-btn-sm io-btn-secondary" id="btn-open-sheet-top" title="Mở Google Sheet trên trình duyệt">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          Mở Sheet
+        </button>
+        <button class="io-btn io-btn-sm io-btn-soft-green" id="btn-theme-toggle" title="Chuyển đổi giao diện Classic Dark / White Light">
+          <svg id="icon-theme-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          <span id="btn-theme-label">Sáng</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ================================================================
+         SHELL BODY: LEFT RAIL (102px) + MAIN WORKSPACE
+         ================================================================ -->
+    <div class="io-shell-body">
+      <nav class="io-rail" aria-label="Điều hướng chính">
+        <button class="io-rail-item is-active" data-nav="monitor">
+          <span class="io-rail-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </span>
+          <span class="io-rail-label">Giám sát 24h</span>
+        </button>
+
+        <button class="io-rail-item" data-nav="archive">
+          <span class="io-rail-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          </span>
+          <span class="io-rail-label">Lưu trữ năm</span>
+        </button>
+
+        <button class="io-rail-item" data-nav="logs">
+          <span class="io-rail-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          </span>
+          <span class="io-rail-label">Nhật ký & Xuất</span>
+        </button>
+
+        <div class="io-rail-spacer"></div>
+
+        <button class="io-rail-item" data-nav="settings">
+          <span class="io-rail-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </span>
+          <span class="io-rail-label">Cài đặt</span>
+        </button>
+      </nav>
+
+      <main class="io-main">
+
+        <!-- ==============================================================
+             VIEW 1: GIÁM SÁT 24H
+             ============================================================== -->
+        <section class="io-view is-active" id="view-monitor">
+          <div class="io-page-header">
+            <div class="io-page-header-left">
+              <h1 class="io-page-title">Giám Sát Thủy Văn 24h</h1>
+              <div class="tv-date-group">
+                <label for="input-date" class="tv-inline-label">Ngày:</label>
+                <input type="text" id="input-date" class="io-input tv-date-input" placeholder="dd/mm/yyyy" maxlength="10">
+                <button class="io-btn io-btn-xs io-btn-secondary" id="btn-date-today" title="Chọn ngày hôm nay">Hôm nay</button>
+              </div>
+            </div>
+            <div class="tv-header-actions">
+              <button class="io-btn io-btn-sm io-btn-primary" id="btn-sync-day">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                Cào & Đồng Bộ 24h
+              </button>
+              <button class="io-btn io-btn-sm io-btn-soft-green" id="btn-sync-latest">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                Giờ Mới Nhất
+              </button>
+              <button class="io-btn io-btn-sm io-btn-outline-green" id="btn-toggle-auto">
+                <span id="btn-auto-label">▶ Bật Tự Động</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="io-stage-card tv-stage-flex">
+            <!-- KPI Row -->
+            <div class="tv-kpi-grid">
+              <div class="tv-kpi-card">
+                <span class="tv-kpi-label">Mực nước thượng lưu (Htl)</span>
+                <div class="tv-kpi-value" id="kpi-htl">-- <small>m</small></div>
+                <span class="tv-kpi-sub" id="kpi-htl-sub">Chưa có số liệu</span>
+              </div>
+              <div class="tv-kpi-card">
+                <span class="tv-kpi-label">Lưu lượng về hồ (Qve)</span>
+                <div class="tv-kpi-value" id="kpi-qve">-- <small>m³/s</small></div>
+                <span class="tv-kpi-sub" id="kpi-qve-sub">Mốc mới nhất</span>
+              </div>
+              <div class="tv-kpi-card">
+                <span class="tv-kpi-label">Tổng lượng xả (ΣQx)</span>
+                <div class="tv-kpi-value" id="kpi-qx">-- <small>m³/s</small></div>
+                <span class="tv-kpi-sub" id="kpi-qx-sub">Tràn: -- | Nhà máy: --</span>
+              </div>
+              <div class="tv-kpi-card">
+                <span class="tv-kpi-label">Độ phủ dữ liệu ngày</span>
+                <div class="tv-kpi-value" id="kpi-coverage">0 / 24 <small>giờ</small></div>
+                <div class="io-progress io-progress-sm" style="margin-top:6px;">
+                  <div class="io-progress-fill" id="kpi-progress-bar" style="width: 0%;"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Data Table 10 Columns -->
+            <div class="tv-table-wrap io-scroll">
+              <table class="tv-table">
+                <thead>
+                  <tr>
+                    <th class="col-time">Thời gian quan trắc</th>
+                    <th>Htl (m)</th>
+                    <th>Hdbt (m)</th>
+                    <th>Hc (m)</th>
+                    <th>Qve (m³/s)</th>
+                    <th>ΣQx (m³/s)</th>
+                    <th>Qxt (m³/s)</th>
+                    <th>Qxm (m³/s)</th>
+                    <th class="col-center">Xả sâu</th>
+                    <th class="col-center">Xả mặt</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-hourly">
+                  <tr><td colspan="10" class="tv-empty-cell">Đang khởi tạo dữ liệu quan trắc...</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Compact Footer Bar -->
+            <div class="tv-stage-footer">
+              <div class="tv-footer-log" id="footer-last-log">Sẵn sàng kết nối cổng EVN và Google Sheets.</div>
+              <div class="tv-footer-actions">
+                <button class="io-btn io-btn-xs io-btn-secondary" id="btn-export-local">Xuất Excel & CSV</button>
+                <button class="io-btn io-btn-xs io-btn-secondary" id="btn-open-output-quick">Mở thư mục output</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==============================================================
+             VIEW 2: LƯU TRỮ NĂM (data_daininh)
+             ============================================================== -->
+        <section class="io-view" id="view-archive">
+          <div class="io-page-header">
+            <div class="io-page-header-left">
+              <h1 class="io-page-title">Lưu Trữ Năm (<span id="lbl-archive-sheet-title">data_daininh</span>)</h1>
+            </div>
+            <div class="tv-header-actions">
+              <button class="io-btn io-btn-sm io-btn-primary" id="btn-sync-archive-now">
+                Đồng Bộ 3 Mốc Ngày Đang Chọn
+              </button>
+            </div>
+          </div>
+
+          <div class="io-stage-card tv-stage-scroll io-scroll">
+            <div class="tv-two-col">
+              <!-- Card 1: 3 Key Hours Preview -->
+              <div class="tv-panel-card">
+                <div class="tv-panel-head">
+                  <div>
+                    <h2 class="tv-panel-title">3 Mốc Lưu Trữ Chuẩn Trong Ngày</h2>
+                    <p class="tv-panel-desc">Ánh xạ tự động Htl (cột B, C, D) và Qve (cột E, F, G) cho 07:00, 16:00, 24:00.</p>
+                  </div>
+                </div>
+
+                <div class="tv-key-hours-list" id="key-hours-preview">
+                  <div class="io-health-item">
+                    <div class="io-health-icon tv-icon-green">07h</div>
+                    <div class="io-health-body">
+                      <div class="io-health-title">Mốc 07:00 (Cột B & E)</div>
+                      <div class="io-health-desc" id="kh-07">Htl: -- m | Qve: -- m³/s</div>
+                    </div>
+                  </div>
+                  <div class="io-health-item">
+                    <div class="io-health-icon tv-icon-blue">16h</div>
+                    <div class="io-health-body">
+                      <div class="io-health-title">Mốc 16:00 (Cột C & F)</div>
+                      <div class="io-health-desc" id="kh-16">Htl: -- m | Qve: -- m³/s</div>
+                    </div>
+                  </div>
+                  <div class="io-health-item">
+                    <div class="io-health-icon tv-icon-orange">24h</div>
+                    <div class="io-health-body">
+                      <div class="io-health-title">Mốc 24:00 (Cột D & G)</div>
+                      <div class="io-health-desc" id="kh-24">Htl: -- m | Qve: -- m³/s</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="tv-btn-row" style="margin-top: 14px;">
+                  <button class="io-btn io-btn-sm io-btn-soft-green" id="btn-sync-from-sheet">Chép từ Sheet ngày sang Lưu trữ</button>
+                </div>
+              </div>
+
+              <!-- Card 2: Backfill Date Range -->
+              <div class="tv-panel-card">
+                <div class="tv-panel-head">
+                  <div>
+                    <h2 class="tv-panel-title">Điền Bù Dữ Liệu Quá Khứ</h2>
+                    <p class="tv-panel-desc">Tự động cào 3 mốc 07:00, 16:00, 24:00 theo khoảng ngày và tự chèn dòng mới nếu sheet chưa có ngày đó.</p>
+                  </div>
+                </div>
+
+                <div class="tv-form-grid">
+                  <div class="tv-field">
+                    <label for="bf-start">Từ ngày (dd/mm/yyyy)</label>
+                    <input type="text" id="bf-start" class="io-input" placeholder="01/12/2026" maxlength="10">
+                  </div>
+                  <div class="tv-field">
+                    <label for="bf-end">Đến ngày (dd/mm/yyyy)</label>
+                    <input type="text" id="bf-end" class="io-input" placeholder="11/12/2026" maxlength="10">
+                  </div>
+                </div>
+
+                <div class="tv-backfill-status" id="bf-status-box">
+                  <span id="bf-status-text">Sẵn sàng điền bù dữ liệu lịch sử.</span>
+                  <div class="io-progress io-progress-sm" id="bf-progress-wrap" style="margin-top:8px; display:none;">
+                    <div class="io-progress-fill tv-indeterminate"></div>
+                  </div>
+                </div>
+
+                <div class="tv-btn-row" style="margin-top: 14px;">
+                  <button class="io-btn io-btn-md io-btn-primary" id="btn-run-backfill">
+                    Bắt Đầu Điền Bù Quá Khứ
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==============================================================
+             VIEW 3: NHẬT KÝ & XUẤT FILE
+             ============================================================== -->
+        <section class="io-view" id="view-logs">
+          <div class="io-page-header">
+            <div class="io-page-header-left">
+              <h1 class="io-page-title">Nhật Ký Hoạt Động & Tệp Xuất</h1>
+            </div>
+            <div class="tv-header-actions">
+              <button class="io-btn io-btn-sm io-btn-soft-green" id="btn-open-output">Mở Thư Mục Output</button>
+              <button class="io-btn io-btn-sm io-btn-secondary" id="btn-copy-logs">Sao Chép Log</button>
+              <button class="io-btn io-btn-sm io-btn-soft-danger" id="btn-clear-logs">Xóa Nhật Ký</button>
+            </div>
+          </div>
+
+          <div class="io-stage-card tv-stage-flex">
+            <div class="io-news-bar tv-path-banner">
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:12px; color:var(--io-text-primary);">Thư mục dữ liệu cục bộ (Sandbox Data Directory)</div>
+                <div id="lbl-data-dir" class="tv-mono-path">Đang tải...</div>
+              </div>
+              <button class="io-btn io-btn-xs io-btn-secondary" id="btn-open-datadir">Mở thư mục</button>
+            </div>
+
+            <div class="tv-log-console io-scroll" id="log-console"></div>
+          </div>
+        </section>
+
+        <!-- ==============================================================
+             VIEW 4: CÀI ĐẶT (SHEET + SERVICE ACCOUNT + WINDOWS)
+             ============================================================== -->
+        <section class="io-view" id="view-settings">
+          <div class="io-page-header">
+            <div class="io-page-header-left">
+              <h1 class="io-page-title">Cài Đặt Hệ Thống</h1>
+            </div>
+            <div class="tv-header-actions">
+              <button class="io-btn io-btn-sm io-btn-primary" id="btn-save-settings">
+                Lưu Cấu Hình Đích
+              </button>
+            </div>
+          </div>
+
+          <div class="io-stage-card tv-stage-scroll io-scroll">
+            <div class="tv-settings-stack">
+
+              <!-- Card 1: Google Service Account -->
+              <div class="tv-panel-card">
+                <div class="tv-panel-head">
+                  <div class="tv-sa-header-left">
+                    <div class="tv-sa-badge-icon">SA</div>
+                    <div>
+                      <h2 class="tv-panel-title">Xác Thực Google Service Account (24/7)</h2>
+                      <p class="tv-panel-desc">Không cần đăng nhập trình duyệt, không hết hạn token. Chỉ cần nạp file JSON Key và chia sẻ Google Sheet (Editor) cho email bên dưới.</p>
+                    </div>
+                  </div>
+                  <span class="io-badge io-badge-orange" id="sa-card-badge">Chưa cấu hình</span>
+                </div>
+
+                <div class="tv-sa-info-box">
+                  <div class="tv-sa-row">
+                    <span class="tv-sa-label">Service Account Email:</span>
+                    <div class="tv-sa-val-wrap">
+                      <code id="sa-email-val" class="tv-code">Chưa nạp file service_account.json</code>
+                      <button class="io-btn io-btn-xs io-btn-soft-green" id="btn-copy-sa-email" disabled>Sao chép Email</button>
+                    </div>
+                  </div>
+                  <div class="tv-sa-row">
+                    <span class="tv-sa-label">Project ID / Trạng thái:</span>
+                    <span id="sa-meta-val" class="tv-sa-meta">--</span>
+                  </div>
+                  <div class="tv-sa-error" id="sa-error-box" style="display:none;"></div>
+                </div>
+
+                <div class="tv-btn-row" style="margin-top:12px;">
+                  <button class="io-btn io-btn-sm io-btn-primary" id="btn-sa-import-file">Nhập file JSON</button>
+                  <button class="io-btn io-btn-sm io-btn-secondary" id="btn-sa-paste-json">Dán JSON thủ công</button>
+                  <button class="io-btn io-btn-sm io-btn-soft-green" id="btn-sa-test">Kiểm tra kết nối Sheet</button>
+                  <button class="io-btn io-btn-sm io-btn-soft-danger" id="btn-sa-remove" disabled>Xóa khóa</button>
+                  <button class="io-link" id="btn-sa-guide" style="margin-left:auto;">Hướng dẫn tạo Service Account?</button>
+                </div>
+              </div>
+
+              <!-- Card 2: Google Sheet & EVN Reservoir -->
+              <div class="tv-panel-card">
+                <div class="tv-panel-head">
+                  <div>
+                    <h2 class="tv-panel-title">Cấu Hình Google Sheet & Hồ Chứa EVN</h2>
+                    <p class="tv-panel-desc">Dán đường dẫn Google Sheet đích; hệ thống tự động nhận diện Spreadsheet ID.</p>
+                  </div>
+                </div>
+
+                <div class="tv-form-grid-2">
+                  <div class="tv-field tv-span-2">
+                    <label for="cfg-url">Đường dẫn Google Sheet</label>
+                    <input type="text" id="cfg-url" class="io-input" placeholder="https://docs.google.com/spreadsheets/d/...">
+                  </div>
+                  <div class="tv-field">
+                    <label for="cfg-sheet-name">Tên Sheet ngày (25 dòng cố định)</label>
+                    <input type="text" id="cfg-sheet-name" class="io-input" placeholder="daininh">
+                  </div>
+                  <div class="tv-field">
+                    <label for="cfg-archive-name">Tên Sheet lưu trữ năm (07h, 16h, 24h)</label>
+                    <input type="text" id="cfg-archive-name" class="io-input" placeholder="data_daininh">
+                  </div>
+                  <div class="tv-field tv-span-2">
+                    <label for="cfg-reservoir">Hồ chứa thủy điện EVN</label>
+                    <select id="cfg-reservoir" class="io-select">
+                      <option value="45|Đại Ninh">Đại Ninh (ID: 45)</option>
+                      <option value="46|Đơn Dương">Đơn Dương (ID: 46)</option>
+                      <option value="47|Đồng Nai 3">Đồng Nai 3 (ID: 47)</option>
+                      <option value="72|Đồng Nai 4">Đồng Nai 4 (ID: 72)</option>
+                      <option value="59|Hàm Thuận">Hàm Thuận (ID: 59)</option>
+                      <option value="44|Trị An">Trị An (ID: 44)</option>
+                      <option value="2|Sơn La">Sơn La (ID: 2)</option>
+                      <option value="3|Hòa Bình">Hòa Bình (ID: 3)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Card 3: Auto-Update In-Place -->
+              <div class="tv-panel-card" id="card-updater">
+                <div class="tv-panel-head">
+                  <div class="tv-sa-header-left">
+                    <div class="tv-sa-badge-icon tv-upd-icon">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                    </div>
+                    <div>
+                      <h2 class="tv-panel-title">Tự Động Cập Nhật Ứng Dụng (Không Cần Gỡ Bản Cũ)</h2>
+                      <p class="tv-panel-desc">Tải và ghi đè trực tiếp phiên bản mới vào thư mục cài đặt, giữ nguyên 100% cấu hình, khóa Service Account, Shortcut & lịch khởi động cùng Windows.</p>
+                    </div>
+                  </div>
+                  <span class="io-badge io-badge-blue" id="upd-badge">v2.1.0</span>
+                </div>
+
+                <div class="tv-sa-info-box">
+                  <div class="tv-sa-row">
+                    <span class="tv-sa-label">Phiên bản hiện tại:</span>
+                    <span id="upd-current-ver" class="tv-sa-meta">Đang đọc...</span>
+                  </div>
+                  <div class="tv-sa-row">
+                    <span class="tv-sa-label">Thư mục cài đặt:</span>
+                    <code id="upd-install-dir" class="tv-code">--</code>
+                  </div>
+                  <div class="tv-field" style="margin-top:4px;">
+                    <label for="cfg-update-source">Nguồn cập nhật (Thư mục dist_installer / Mạng LAN / URL version.json hoặc GitHub Releases API)</label>
+                    <div class="tv-upd-source-row">
+                      <input type="text" id="cfg-update-source" class="io-input" placeholder="Ví dụ: E:\...\dist_installer hoặc https://.../version.json">
+                      <button class="io-btn io-btn-sm io-btn-secondary" id="btn-browse-update-dir">Chọn thư mục</button>
+                      <button class="io-btn io-btn-sm io-btn-secondary" id="btn-save-update-source">Lưu nguồn</button>
+                    </div>
+                  </div>
+                  <div class="tv-upd-status-text" id="upd-status-text">Nhấn "Kiểm tra bản mới" hoặc chọn trực tiếp file gói cập nhật .zip để cập nhật ngay.</div>
+                  <div class="io-progress io-progress-sm" id="upd-progress-wrap" style="display:none; margin-top:4px;">
+                    <div class="io-progress-fill" id="upd-progress-bar" style="width:0%;"></div>
+                  </div>
+                </div>
+
+                <div class="tv-btn-row" style="margin-top:12px;">
+                  <button class="io-btn io-btn-sm io-btn-primary" id="btn-upd-check">Kiểm Tra Bản Mới</button>
+                  <button class="io-btn io-btn-sm io-btn-warning" id="btn-upd-apply" style="display:none;">Cập Nhật Ngay & Khởi Động Lại</button>
+                  <button class="io-btn io-btn-sm io-btn-soft-green" id="btn-upd-from-zip">Cập Nhật Từ File .ZIP Thủ Công</button>
+                </div>
+              </div>
+
+              <!-- Card 4: System & Windows Options -->
+              <div class="tv-panel-card">
+                <div class="tv-panel-head">
+                  <div>
+                    <h2 class="tv-panel-title">Tùy Chọn Windows & Chạy Ngầm</h2>
+                    <p class="tv-panel-desc">Cấu hình tự khởi động cùng Windows, thu nhỏ vào khay hệ thống và thông báo.</p>
+                  </div>
+                </div>
+
+                <div class="tv-switch-list">
+                  <div class="io-health-item">
+                    <div class="io-health-body">
+                      <div class="io-health-title">Khởi động cùng Windows</div>
+                      <div class="io-health-desc" id="desc-autostart">Tự chạy nền thu nhỏ xuống khay hệ thống khi đăng nhập Windows (--minimized).</div>
+                    </div>
+                    <label class="io-switch">
+                      <input type="checkbox" id="sw-autostart">
+                      <span class="io-switch-track"></span>
+                    </label>
+                  </div>
+
+                  <div class="io-health-item">
+                    <div class="io-health-body">
+                      <div class="io-health-title">Thu nhỏ xuống khay hệ thống khi đóng cửa sổ</div>
+                      <div class="io-health-desc">Bấm nút X chỉ ẩn giao diện; lịch tự động đồng bộ vẫn tiếp tục chạy ngầm.</div>
+                    </div>
+                    <label class="io-switch">
+                      <input type="checkbox" id="sw-min-tray">
+                      <span class="io-switch-track"></span>
+                    </label>
+                  </div>
+
+                  <div class="io-health-item">
+                    <div class="io-health-body">
+                      <div class="io-health-title">Thông báo khi đồng bộ thành công</div>
+                      <div class="io-health-desc">Hiển thị thông báo trên khay hệ thống (tự tắt sau 10 giây).</div>
+                    </div>
+                    <label class="io-switch">
+                      <input type="checkbox" id="sw-notify-ok">
+                      <span class="io-switch-track"></span>
+                    </label>
+                  </div>
+
+                  <div class="io-health-item">
+                    <div class="io-health-body">
+                      <div class="io-health-title">Thông báo khi xảy ra lỗi</div>
+                      <div class="io-health-desc">Cảnh báo kịp thời nếu mất kết nối EVN hoặc thiếu quyền ghi Google Sheet.</div>
+                    </div>
+                    <label class="io-switch">
+                      <input type="checkbox" id="sw-notify-err">
+                      <span class="io-switch-track"></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================================================================
+       MODAL 1: DÁN JSON SERVICE ACCOUNT THỦ CÔNG
+       ================================================================== -->
+  <div class="io-modal-backdrop" id="modal-paste-sa">
+    <div class="io-modal-settings tv-modal-compact">
+      <div class="io-modal-topbar">
+        <span class="io-modal-title">Dán nội dung file Service Account JSON</span>
+        <button class="io-btn io-btn-xs io-btn-secondary" data-close-modal="modal-paste-sa">Đóng</button>
+      </div>
+      <div class="tv-modal-body">
+        <p class="tv-panel-desc" style="margin:0 0 10px;">Mở file JSON tải từ Google Cloud bằng Notepad, sao chép toàn bộ nội dung (từ dấu <code>{</code> đến <code>}</code>) và dán vào ô dưới đây:</p>
+        <textarea id="txt-sa-json" class="tv-textarea io-scroll" placeholder='{"type": "service_account", "project_id": "...", "private_key": "...", "client_email": "..."}'></textarea>
+      </div>
+      <div class="io-settings-footer">
+        <button class="io-btn io-btn-sm io-btn-secondary" data-close-modal="modal-paste-sa">Hủy</button>
+        <button class="io-btn io-btn-sm io-btn-primary" id="btn-confirm-paste-sa">Lưu & Xác Minh Khóa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================
+       MODAL 2: HƯỚNG DẪN TẠO GOOGLE SERVICE ACCOUNT
+       ================================================================== -->
+  <div class="io-modal-backdrop" id="modal-sa-guide">
+    <div class="io-modal-settings tv-modal-compact">
+      <div class="io-modal-topbar">
+        <span class="io-modal-title">Hướng dẫn cấu hình Google Service Account</span>
+        <button class="io-btn io-btn-xs io-btn-secondary" data-close-modal="modal-sa-guide">Đóng</button>
+      </div>
+      <div class="tv-modal-body io-scroll">
+        <ol class="tv-guide-steps">
+          <li>Truy cập <strong>https://console.cloud.google.com</strong> và chọn (hoặc tạo mới) một Dự án (Project).</li>
+          <li>Vào <strong>APIs &amp; Services → Library</strong>, tìm và bấm <strong>Enable</strong> cả 2 API: <strong>Google Sheets API</strong> và <strong>Google Drive API</strong>.</li>
+          <li>Vào <strong>IAM &amp; Admin → Service Accounts</strong> → bấm <strong>+ CREATE SERVICE ACCOUNT</strong>, đặt tên (ví dụ: <code>thuyvan-daininh-bot</code>) rồi bấm <strong>Create and Continue → Done</strong>.</li>
+          <li>Bấm vào Service Account vừa tạo → chọn tab <strong>Keys</strong> → <strong>Add Key → Create new key → JSON</strong> để tải file khóa về máy.</li>
+          <li>Quay lại ứng dụng này, bấm <strong>Nhập file JSON</strong> để nạp file vừa tải.</li>
+          <li>Bấm nút <strong>Sao chép Email</strong> (dạng <code>...@...iam.gserviceaccount.com</code>), mở file Google Sheet của bạn, bấm nút <strong>Chia sẻ (Share)</strong> và dán email đó vào với quyền <strong>Người chỉnh sửa (Editor)</strong>.</li>
+          <li>Bấm <strong>Kiểm tra kết nối Sheet</strong> để xác nhận thành công. Kể từ đó ứng dụng chạy tự động 24/7 không bao giờ cần đăng nhập lại!</li>
+        </ol>
+      </div>
+      <div class="io-settings-footer">
+        <button class="io-btn io-btn-sm io-btn-primary" data-close-modal="modal-sa-guide">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/iobit/iobit-ui.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

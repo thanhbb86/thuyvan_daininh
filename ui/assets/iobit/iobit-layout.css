@@ -1,0 +1,549 @@
+/* ==========================================================================
+   IObit UI Kit — Layout Shell (v1.0)
+   Matches frmIObitUninstall (1130x700), Topbar (73px), Left Rail (102px),
+   Page Header (46px), Rounded Stage (RoundSize=40), Detail Panel (276px).
+   ========================================================================== */
+
+body.io-host-body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(circle at 18% 12%, rgba(66, 222, 122, 0.12), transparent 45%),
+              radial-gradient(circle at 85% 88%, rgba(77, 172, 255, 0.08), transparent 42%),
+              #101214;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  transition: background 240ms ease;
+}
+
+[data-theme="white"] body.io-host-body,
+body.io-host-body[data-theme="white"] {
+  background: radial-gradient(circle at 18% 12%, rgba(34, 153, 84, 0.12), transparent 45%),
+              radial-gradient(circle at 85% 88%, rgba(77, 172, 255, 0.10), transparent 42%),
+              #DCDCE3;
+}
+
+/* Frameless Window Shell (1130x700 default, or full-viewport with .is-fullscreen) */
+.io-window {
+  width: min(var(--io-window-w), 100%);
+  height: min(var(--io-window-h), calc(100vh - 40px));
+  min-height: 600px;
+  border-radius: var(--io-radius-window);
+  background-color: var(--io-surface-dark);
+  box-shadow: var(--io-shadow-window);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition:
+    width 220ms var(--io-ease),
+    height 220ms var(--io-ease),
+    border-radius 220ms var(--io-ease),
+    background-color 200ms ease;
+}
+
+.io-window.is-fullscreen {
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body.io-host-body.is-fullscreen-host {
+  padding: 0;
+}
+
+/* ==========================================================================
+   Top Bar (height: 73px)
+   ========================================================================== */
+.io-topbar {
+  height: var(--io-topbar-h);
+  padding: 0 14px 0 24px;
+  background-color: var(--io-surface-dark);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.io-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 210px;
+}
+
+.io-brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--io-brand-primary), var(--io-brand-dark));
+  color: var(--io-text-on-brand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.io-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.io-brand-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--io-text-white);
+  letter-spacing: -0.01em;
+}
+
+.io-brand-sub {
+  font-size: 11px;
+  color: var(--io-text-primary);
+}
+
+.io-topbar-center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.io-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Main Body: Left Rail (102px) + Main Workspace
+   ========================================================================== */
+.io-shell-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* Left Rail Navigation (102px) */
+.io-rail {
+  width: var(--io-rail-w);
+  flex-shrink: 0;
+  padding: 4px 10px 18px;
+  background-color: var(--io-surface-dark);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+
+.io-rail-item {
+  position: relative;
+  width: 82px;
+  min-height: 66px;
+  padding: 10px 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--io-text-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font-family: var(--io-font-sans);
+  transition: all var(--io-duration-fast) var(--io-ease);
+}
+
+.io-rail-item:hover {
+  background-color: var(--io-surface-default);
+  color: var(--io-text-light);
+}
+
+.io-rail-item.is-active {
+  background-color: var(--io-item-selected);
+  border-color: rgba(66, 222, 122, 0.28);
+  color: var(--io-brand-primary);
+}
+
+.io-rail-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 26px;
+  border-radius: 0 4px 4px 0;
+  background-color: var(--io-brand-primary);
+}
+
+.io-rail-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+
+.io-rail-label {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.io-rail-item.is-active .io-rail-label {
+  font-weight: 600;
+}
+
+.io-rail-spacer {
+  flex: 1;
+}
+
+/* ==========================================================================
+   Main Content Area & Rounded Stage Container (RoundSize=40 -> radius 20px)
+   ========================================================================== */
+.io-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 22px 22px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.io-view {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.io-view.is-active {
+  display: flex;
+}
+
+.io-page-header {
+  min-height: var(--io-page-header-h);
+  padding-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.io-page-header-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.io-stage-card {
+  flex: 1;
+  min-height: 0;
+  border-radius: var(--io-radius-stage);
+  background-color: var(--io-surface-default);
+  border: 1px solid var(--io-listview-border);
+  padding: 20px var(--io-stage-pad);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   Pattern 1: Master-Detail Split (Frame_Software: List + 276px Detail Panel)
+   ========================================================================== */
+.io-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.io-toolbar-left,
+.io-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.io-master-detail {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--io-detail-w);
+  gap: 22px;
+}
+
+.io-detail-panel {
+  border-radius: 16px;
+  background-color: var(--io-surface-light-a);
+  border: 1px solid var(--io-listview-item-border);
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.io-detail-scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.io-detail-footer {
+  padding-top: 16px;
+  border-top: 1px solid var(--io-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.io-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.io-kv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--io-text-xs);
+}
+
+.io-kv-label {
+  color: var(--io-text-primary);
+}
+
+.io-kv-val {
+  color: var(--io-text-light);
+  font-weight: 600;
+  text-align: right;
+}
+
+/* ==========================================================================
+   Pattern 2: Health Dashboard (frame_SoftHealthMain: Left list + 276px Right)
+   ========================================================================== */
+.io-health-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--io-detail-w);
+  gap: 22px;
+}
+
+.io-health-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.io-health-summary {
+  border-radius: 16px;
+  background-color: var(--io-surface-light-a);
+  border: 1px solid var(--io-listview-item-border);
+  padding: 24px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  gap: 16px;
+}
+
+/* ==========================================================================
+   Pattern 3: Toolbox Flow Grid (FramePageTools: 170x180 cards)
+   ========================================================================== */
+.io-toolbox-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 25px;
+  align-content: flex-start;
+  padding: 6px 2px 12px;
+}
+
+/* ==========================================================================
+   Pattern 4: Component Showcase & Token Inspector
+   ========================================================================== */
+.io-showcase-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-right: 6px;
+}
+
+.io-showcase-block {
+  border-radius: 14px;
+  background-color: var(--io-surface-light-a);
+  border: 1px solid var(--io-listview-item-border);
+  padding: 18px 20px;
+}
+
+.io-showcase-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.io-showcase-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--io-text-light);
+}
+
+.io-showcase-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.io-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
+}
+
+.io-swatch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background-color: var(--io-surface-default);
+  border: 1px solid var(--io-listview-item-border);
+  cursor: pointer;
+  transition: border-color var(--io-duration-fast) ease;
+}
+
+.io-swatch:hover {
+  border-color: var(--io-brand-primary);
+}
+
+.io-swatch-chip {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  flex-shrink: 0;
+}
+
+.io-swatch-info {
+  min-width: 0;
+}
+
+.io-swatch-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--io-text-light);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.io-swatch-hex {
+  font-size: 11px;
+  color: var(--io-text-primary);
+  font-family: Consolas, 'Courier New', monospace;
+}
+
+/* Empty State */
+.io-empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px 20px;
+  color: var(--io-text-primary);
+  font-size: var(--io-text-empty);
+  text-align: center;
+}
+
+/* ==========================================================================
+   Responsive Adjustments
+   ========================================================================== */
+@media (max-width: 960px) {
+  .io-stage-card {
+    overflow-y: auto;
+  }
+
+  .io-master-detail,
+  .io-health-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .io-detail-panel {
+    max-height: none;
+  }
+
+  .io-list-header,
+  .io-list-row {
+    grid-template-columns: 36px 1fr 80px 44px;
+  }
+
+  .io-col-hide-sm {
+    display: none !important;
+  }
+}
+
+@media (max-width: 720px) {
+  body.io-host-body {
+    padding: 0;
+  }
+
+  .io-window {
+    width: 100vw;
+    height: 100vh;
+    border-radius: 0;
+  }
+
+  .io-rail {
+    width: 72px;
+    padding: 4px 6px 12px;
+  }
+
+  .io-rail-item {
+    width: 60px;
+    min-height: 56px;
+  }
+
+  .io-rail-label {
+    font-size: 10px;
+  }
+
+  .io-main {
+    padding: 0 12px 12px 0;
+  }
+
+  .io-topbar-left {
+    min-width: auto;
+  }
+
+  .io-brand-sub {
+    display: none;
+  }
+}
