@@ -426,10 +426,11 @@ class SetupWizardApp(tk.Tk):
         self.btn_browse.pack(side=tk.LEFT, padx=(8, 0))
 
         # Sandbox Info
+        # @FIXED: Tcl/Tk chi chap nhan font size kieu so nguyen int (khong dung 8.5/9.5) - Khong duoc xoa logic nay
         tk.Label(
             stage,
             text="Dữ liệu cấu hình, khóa service_account.json & tệp xuất được lưu an toàn tại %LOCALAPPDATA%\\ThuyVanDaiNinh.",
-            font=("Segoe UI", 8.5),
+            font=("Segoe UI", 9),
             fg="#42DE7A",
             bg="#191919",
             wraplength=510,
@@ -450,7 +451,7 @@ class SetupWizardApp(tk.Tk):
                 opts,
                 text=text,
                 variable=var,
-                font=("Segoe UI", 9.5),
+                font=("Segoe UI", 10),
                 fg="#D9D9D9",
                 bg="#1F1F1F",
                 activebackground="#1F1F1F",
