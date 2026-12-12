@@ -2,8 +2,8 @@
 Module: updater.py
 Co che Tu Dong Cap Nhat Tai Cho (In-Place Auto-Updater) khong can go bo ung dung cu:
 - Ho tro 3 nguon cap nhat linh hoat:
-  1. Thu muc cuc bo / Mang LAN chua `version.json` + `ThuyVanDaiNinh_update.zip`
-  2. URL tu xa (Manifest JSON URL hoac GitHub Releases API `.../releases/latest`)
+  1. GitHub Releases API (Public Repo & Private Repo voi Fine-Grained Token)
+  2. Thu muc cuc bo / Mang LAN hoac URL `version.json` tuy chinh
   3. Chon truc tiep file goi cap nhat `.zip` tu may tinh / USB
 - Kiem tra toan ven SHA-256 & cau truc ZIP truoc khi ap dung.
 - Sinh script PowerShell chay an doi ung dung thoat -> ghi de tai cho vao thu muc cai dat
@@ -20,8 +20,8 @@ import re
 import shutil
 import ssl
 import subprocess
-import sys
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -29,11 +29,12 @@ from pathlib import Path
 from typing import Callable, Dict, Optional, Tuple, Union
 
 from app_paths import get_data_dir, get_install_dir, is_frozen
-from version import get_build_info
+from version import DEFAULT_GITHUB_RELEASE_API, get_build_info
 
 MAIN_EXE_NAME = "ThuyVanDaiNinh.exe"
 UPDATE_ZIP_DEFAULT_NAME = "ThuyVanDaiNinh_update.zip"
 UNINSTALL_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ThuyVanDaiNinh"
+USER_AGENT = "ThuyVanDaiNinh-Updater/2.2"
 
 
 def parse_version_tuple(ver: str) -> Tuple[int, ...]:
@@ -52,7 +53,7 @@ def is_newer_release(
     rem_t = parse_version_tuple(remote_version)
     if rem_t > cur_t:
         return True
-    if rem_t == cur_t and remote_build_id and remote_build_id != current_build_id:
+    if rem_t == cur_t and remote_build_id and current_build_id and remote_build_id != current_build_id:
         return remote_build_id > current_build_id
     return False
 
@@ -65,34 +66,87 @@ def compute_sha256(file_path: Path) -> str:
     return h.hexdigest().lower()
 
 
-def _http_get_bytes(url: str, timeout: int = 15) -> bytes:
+def _is_github_api_url(url: str) -> bool:
+    parsed = urllib.parse.urlparse(url)
+    return parsed.netloc.lower() in ("api.github.com", "uploads.github.com")
+
+
+def _build_headers(
+    github_token: str = "",
+    accept: str = "application/vnd.github+json, application/json, */*",
+    is_github_api: bool = False,
+) -> Dict[str, str]:
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": accept,
+    }
+    if is_github_api:
+        headers["X-GitHub-Api-Version"] = "2022-11-28"
+    tok = (github_token or "").strip()
+    if tok and is_github_api:
+        headers["Authorization"] = f"Bearer {tok}"
+    return headers
+
+
+def _http_get_bytes(
+    url: str,
+    github_token: str = "",
+    accept: str = "application/vnd.github+json, application/json, */*",
+    timeout: int = 15,
+) -> bytes:
+    is_gh = _is_github_api_url(url)
     req = urllib.request.Request(
         url,
-        headers={
-            "User-Agent": "ThuyVanDaiNinh-Updater/2.1",
-            "Accept": "application/json, */*",
-        },
+        headers=_build_headers(github_token=github_token, accept=accept, is_github_api=is_gh),
     )
     ctx = ssl.create_default_context()
     with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
         return resp.read()
 
 
+class _NoAuthRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """
+    Khi tai asset tu GitHub Private Repo qua API (Accept: application/octet-stream),
+    GitHub redirect 302 sang Amazon S3 pre-signed URL. Go bo header Authorization
+    khi chuyen host de tranh loi 400 Bad Request tu S3.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_req is not None:
+            orig_host = urllib.parse.urlparse(req.full_url).netloc.lower()
+            new_host = urllib.parse.urlparse(newurl).netloc.lower()
+            if orig_host != new_host:
+                new_req.remove_header("Authorization")
+                new_req.remove_header("X-GitHub-Api-Version")
+                new_req.add_header("Accept", "*/*")
+        return new_req
+
+
 def _download_file(
     url: str,
     dest_path: Path,
+    github_token: str = "",
+    use_octet_stream: bool = False,
     progress_cb: Optional[Callable[[int, str], None]] = None,
     timeout: int = 15,
 ) -> None:
+    is_gh = _is_github_api_url(url)
+    accept = "application/octet-stream" if use_octet_stream else "*/*"
     req = urllib.request.Request(
         url,
-        headers={"User-Agent": "ThuyVanDaiNinh-Updater/2.1"},
+        headers=_build_headers(github_token=github_token, accept=accept, is_github_api=is_gh),
     )
     ctx = ssl.create_default_context()
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPSHandler(context=ctx),
+        _NoAuthRedirectHandler(),
+    )
+
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = dest_path.with_suffix(dest_path.suffix + ".part")
     try:
-        with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             total = int(resp.headers.get("Content-Length") or 0)
             downloaded = 0
             with open(tmp_path, "wb") as out:
@@ -103,7 +157,7 @@ def _download_file(
                     out.write(chunk)
                     downloaded += len(chunk)
                     if progress_cb and total > 0:
-                        pct = min(90, int((downloaded / total) * 85))
+                        pct = min(85, 10 + int((downloaded / total) * 75))
                         mb_done = downloaded / (1024 * 1024)
                         mb_tot = total / (1024 * 1024)
                         progress_cb(pct, f"Đang tải bản cập nhật ({mb_done:.1f} / {mb_tot:.1f} MB)...")
@@ -117,34 +171,79 @@ def _download_file(
         raise
 
 
-def _parse_manifest(raw_data: Dict, source_base: str) -> Dict:
-    """Chuan hoa manifest tu version.json tu dinh nghia HOAC GitHub Releases API."""
+def _extract_sha256_from_text(text: str) -> str:
+    m = re.search(r"(?:sha-?256\s*[:=]?\s*)?([0-9a-fA-F]{64})\b", text or "")
+    return m.group(1).lower() if m else ""
+
+
+def _parse_manifest(
+    raw_data: Dict,
+    source_base: str,
+    github_token: str = "",
+) -> Dict:
+    """Chuan hoa manifest tu GitHub Releases API (Public/Private) hoac file version.json."""
     # Truong hop 1: GitHub Releases API (/releases/latest)
     if "tag_name" in raw_data and "assets" in raw_data:
         ver = str(raw_data.get("tag_name", "")).lstrip("vV").strip()
         notes = str(raw_data.get("body", "")).strip()
         published_at = str(raw_data.get("published_at", "")).strip()
-        download_url = ""
-        file_name = ""
-        for asset in raw_data.get("assets", []):
+        assets = raw_data.get("assets") or []
+
+        zip_asset = None
+        sha_asset = None
+        for asset in assets:
             name = str(asset.get("name", ""))
-            if name.lower().endswith(".zip"):
-                download_url = str(asset.get("browser_download_url", ""))
-                file_name = name
-                break
-        if not download_url:
+            lname = name.lower()
+            if lname.endswith(".zip") and zip_asset is None:
+                zip_asset = asset
+            elif (lname.endswith(".sha256") or lname == "checksums.txt") and sha_asset is None:
+                sha_asset = asset
+
+        if not zip_asset:
             raise ValueError("GitHub Release mới nhất không có tệp gói cập nhật .zip.")
+
+        has_token = bool((github_token or "").strip())
+        if has_token and zip_asset.get("url"):
+            download_url = str(zip_asset["url"])
+            use_octet = True
+        else:
+            download_url = str(zip_asset.get("browser_download_url") or zip_asset.get("url") or "")
+            use_octet = _is_github_api_url(download_url)
+
+        sha256_val = ""
+        if sha_asset:
+            try:
+                sha_url = (
+                    str(sha_asset["url"])
+                    if (has_token and sha_asset.get("url"))
+                    else str(sha_asset.get("browser_download_url") or sha_asset.get("url") or "")
+                )
+                if sha_url:
+                    sha_bytes = _http_get_bytes(
+                        sha_url,
+                        github_token=github_token,
+                        accept="application/octet-stream" if _is_github_api_url(sha_url) else "*/*",
+                        timeout=15,
+                    )
+                    sha256_val = _extract_sha256_from_text(sha_bytes.decode("utf-8", errors="ignore"))
+            except Exception:
+                pass
+        if not sha256_val:
+            sha256_val = _extract_sha256_from_text(notes)
+
         return {
             "version": ver,
             "build_id": published_at or ver,
             "notes": notes,
             "package_source": download_url,
-            "file_name": file_name,
-            "sha256": "",
+            "file_name": str(zip_asset.get("name", UPDATE_ZIP_DEFAULT_NAME)),
+            "sha256": sha256_val,
             "is_remote_url": True,
+            "use_octet_stream": use_octet,
+            "html_url": str(raw_data.get("html_url", "")),
         }
 
-    # Truong hop 2: Manifest version.json chuan cua du an
+    # Truong hop 2: Manifest version.json chuan cua du an / mang LAN
     ver = str(raw_data.get("version", "")).strip()
     if not ver:
         raise ValueError("File version.json thiếu trường 'version'.")
@@ -175,15 +274,20 @@ def _parse_manifest(raw_data: Dict, source_base: str) -> Dict:
         "file_name": file_name,
         "sha256": sha256,
         "is_remote_url": pkg_is_url,
+        "use_octet_stream": False,
+        "html_url": "",
     }
 
 
-def check_for_updates(update_source: str) -> Dict:
+def check_for_updates(
+    update_source: str = "",
+    github_token: str = "",
+) -> Dict:
     """
-    Kiem tra ban cap nhat tu thu muc cuc bo/LAN hoac URL (version.json / GitHub Releases API).
+    Kiem tra ban cap nhat tu thu muc cuc bo/LAN hoac URL (version.json / GitHub Releases API Public & Private).
     """
     cur = get_build_info()
-    src = (update_source or "").strip()
+    src = (update_source or DEFAULT_GITHUB_RELEASE_API).strip()
 
     result = {
         "ok": False,
@@ -198,6 +302,8 @@ def check_for_updates(update_source: str) -> Dict:
         "package_source": None,
         "sha256": "",
         "is_remote_url": False,
+        "use_octet_stream": False,
+        "html_url": "",
         "error": None,
     }
 
@@ -213,9 +319,9 @@ def check_for_updates(update_source: str) -> Dict:
             manifest_url = src
             if not manifest_url.lower().endswith(".json") and "/releases" not in manifest_url.lower():
                 manifest_url = manifest_url.rstrip("/") + "/version.json"
-            raw_bytes = _http_get_bytes(manifest_url, timeout=15)
+            raw_bytes = _http_get_bytes(manifest_url, github_token=github_token, timeout=15)
             raw_data = json.loads(raw_bytes.decode("utf-8"))
-            parsed = _parse_manifest(raw_data, manifest_url)
+            parsed = _parse_manifest(raw_data, manifest_url, github_token=github_token)
         else:
             p = Path(src)
             manifest_file = p if p.is_file() else (p / "version.json")
@@ -248,8 +354,24 @@ def check_for_updates(update_source: str) -> Dict:
                 "package_source": parsed["package_source"],
                 "sha256": parsed["sha256"],
                 "is_remote_url": parsed["is_remote_url"],
+                "use_octet_stream": parsed["use_octet_stream"],
+                "html_url": parsed["html_url"],
             }
         )
+        return result
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            result["error"] = (
+                "Không tìm thấy bản phát hành (HTTP 404). "
+                "Kiểm tra đã tạo GitHub Release chưa; nếu là Repo Private hãy nhập GitHub Token (Contents: Read-only)."
+            )
+        elif e.code in (401, 403):
+            result["error"] = (
+                f"Bị từ chối truy cập GitHub API (HTTP {e.code}). "
+                "Kiểm tra lại GitHub Token (hết hạn hoặc thiếu quyền Contents: Read-only)."
+            )
+        else:
+            result["error"] = f"Lỗi HTTP {e.code} khi kiểm tra cập nhật: {e.reason}"
         return result
     except Exception as e:
         result["error"] = f"Không thể kiểm tra cập nhật: {e}"
@@ -288,6 +410,8 @@ def prepare_and_launch_inplace_update(
     is_remote_url: bool = False,
     expected_sha256: str = "",
     new_version: str = "",
+    github_token: str = "",
+    use_octet_stream: bool = False,
     progress_cb: Optional[Callable[[int, str], None]] = None,
 ) -> Dict:
     """
@@ -317,8 +441,15 @@ def prepare_and_launch_inplace_update(
 
         if is_remote_url:
             if progress_cb:
-                progress_cb(10, "Đang tải gói cập nhật từ máy chủ...")
-            _download_file(str(package_source), zip_local, progress_cb=progress_cb, timeout=15)
+                progress_cb(10, "Đang tải gói cập nhật từ GitHub / máy chủ...")
+            _download_file(
+                str(package_source),
+                zip_local,
+                github_token=github_token,
+                use_octet_stream=use_octet_stream,
+                progress_cb=progress_cb,
+                timeout=15,
+            )
         else:
             src_path = Path(package_source)
             if not src_path.is_file():
@@ -328,11 +459,11 @@ def prepare_and_launch_inplace_update(
             shutil.copy2(src_path, zip_local)
 
         if progress_cb:
-            progress_cb(75, "Đang kiểm tra toàn vẹn (SHA-256 & cấu trúc ZIP)...")
+            progress_cb(86, "Đang kiểm tra toàn vẹn (SHA-256 & cấu trúc ZIP)...")
         validate_update_zip(zip_local, expected_sha256=expected_sha256)
 
         if progress_cb:
-            progress_cb(88, "Đang giải nén vào vùng đệm an toàn...")
+            progress_cb(92, "Đang giải nén vào vùng đệm an toàn...")
         extract_dir.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(zip_local, "r") as zf:
             zf.extractall(extract_dir)
@@ -340,7 +471,6 @@ def prepare_and_launch_inplace_update(
         if not (extract_dir / MAIN_EXE_NAME).is_file():
             raise FileNotFoundError(f"Không tìm thấy {MAIN_EXE_NAME} sau khi giải nén.")
 
-        # Doc version moi tu build_meta.json trong goi neu chua truyen
         meta_in_pkg = extract_dir / "build_meta.json"
         if not new_version and meta_in_pkg.is_file():
             try:
@@ -350,9 +480,8 @@ def prepare_and_launch_inplace_update(
                 pass
 
         if progress_cb:
-            progress_cb(96, "Đang kích hoạt trình cập nhật tại chỗ và khởi động lại ứng dụng...")
+            progress_cb(98, "Đang kích hoạt trình cập nhật tại chỗ và khởi động lại ứng dụng...")
 
-        # Sinh script PowerShell an o %TEMP% de cho PID hien tai thoat, ghi de an toan, va mo lai app
         helper_ps1 = Path(tempfile.gettempdir()) / f"thuyvan_apply_update_{os.getpid()}.ps1"
         cur_pid = os.getpid()
         main_exe_target = install_dir / MAIN_EXE_NAME
@@ -379,13 +508,11 @@ function Write-Log($m) {{
 
 Write-Log "Bat dau cap nhat tai cho vao $installDir (cho PID=$appPid thoat)..."
 
-# 1. Cho ung dung hien tai thoat han (toi da 20 giay)
 for ($i = 0; $i -lt 40; $i++) {{
     $proc = Get-Process -Id $appPid -ErrorAction SilentlyContinue
     if (-not $proc) {{ break }}
     Start-Sleep -Milliseconds 500
 }}
-# Neu van con tien trinh trung ten trong thu muc cai dat, dong nhe
 Get-Process -Name 'ThuyVanDaiNinh' -ErrorAction SilentlyContinue | ForEach-Object {{
     try {{
         if ($_.Path -and ($_.Path -ieq $mainExe)) {{
@@ -396,18 +523,15 @@ Get-Process -Name 'ThuyVanDaiNinh' -ErrorAction SilentlyContinue | ForEach-Objec
 Start-Sleep -Milliseconds 800
 
 try {{
-    # 2. Sao luu nhanh ban cu de rollback neu loi
     if (Test-Path $backupDir) {{ Remove-Item -Path $backupDir -Recurse -Force -ErrorAction SilentlyContinue }}
     New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
     Copy-Item -Path (Join-Path $installDir '*') -Destination $backupDir -Recurse -Force -ErrorAction SilentlyContinue
 
-    # 3. Dong bo de toan bo tep moi vao thu muc cai dat (robocopy /MIR chi dong bo file chuong trinh, KHONG dung vao AppData)
     $rc = Start-Process -FilePath 'robocopy.exe' -ArgumentList "`"$extractDir`" `"$installDir`" /E /IS /IT /R:3 /W:1 /NFL /NDL /NJH /NJS" -NoNewWindow -Wait -PassThru
     if ($rc.ExitCode -ge 8) {{
         throw "Robocopy tra ve ma loi $($rc.ExitCode)"
     }}
 
-    # 4. Cap nhat DisplayVersion trong Windows Uninstall Registry
     if ($newVersion -and (Test-Path $uninstReg)) {{
         Set-ItemProperty -Path $uninstReg -Name 'DisplayVersion' -Value $newVersion -ErrorAction SilentlyContinue
     }}
@@ -422,7 +546,6 @@ try {{
     }}
 }}
 
-# 5. Khoi dong lai ung dung sau khi cap nhat
 if (Test-Path $mainExe) {{
     Start-Process -FilePath $mainExe -WorkingDirectory $installDir
 }}

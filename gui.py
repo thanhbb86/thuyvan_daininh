@@ -311,9 +311,10 @@ class ThuyVanDesktopApp:
 
             # 3. Tu dong kiem tra cap nhat ngam (neu da cau hinh update_source)
             upd_src = (self.cfg.get("update_source") or "").strip()
+            gh_tok = (self.cfg.get("github_token") or "").strip()
             if upd_src:
                 try:
-                    u_res = updater.check_for_updates(upd_src)
+                    u_res = updater.check_for_updates(upd_src, github_token=gh_tok)
                     if u_res.get("ok"):
                         self._emit_js(f"window.AppEvents.onUpdateCheckResult({json.dumps(u_res)})")
                         if u_res.get("has_update"):
@@ -481,12 +482,18 @@ class ThuyVanDesktopApp:
             return {"ok": False, "error": str(e)}
 
     # ======================================================================
-    # IN-PLACE AUTO-UPDATER ACTIONS
+    # IN-PLACE AUTO-UPDATER ACTIONS (PUBLIC & PRIVATE GITHUB REPO)
     # ======================================================================
-    def save_update_source(self, source: str) -> Dict[str, Any]:
+    def save_update_source(self, source: str, github_token: Optional[str] = None) -> Dict[str, Any]:
         self.cfg["update_source"] = (source or "").strip()
+        if github_token is not None:
+            self.cfg["github_token"] = str(github_token).strip()
         save_config(self.cfg)
-        self._record_log(f"Đã lưu nguồn cập nhật: {self.cfg['update_source'] or '(trống)'}", "info")
+        tok_state = "có GitHub Token" if self.cfg.get("github_token") else "không dùng Token"
+        self._record_log(
+            f"Đã lưu nguồn cập nhật: {self.cfg['update_source'] or '(trống)'} ({tok_state}).",
+            "info",
+        )
         return {"ok": True}
 
     def browse_update_folder(self) -> Dict[str, Any]:
@@ -505,11 +512,16 @@ class ThuyVanDesktopApp:
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
-    def check_app_update(self, source: str = "") -> Dict[str, Any]:
+    def check_app_update(self, source: str = "", github_token: Optional[str] = None) -> Dict[str, Any]:
         src = (source or self.cfg.get("update_source") or "").strip()
+        tok = (
+            str(github_token).strip()
+            if github_token is not None
+            else str(self.cfg.get("github_token") or "").strip()
+        )
 
         def worker():
-            res = updater.check_for_updates(src)
+            res = updater.check_for_updates(src, github_token=tok)
             self._emit_js(f"window.AppEvents.onUpdateCheckResult({json.dumps(res)})")
             if res.get("ok"):
                 if res.get("has_update"):
@@ -534,18 +546,22 @@ class ThuyVanDesktopApp:
         is_remote_url: bool,
         expected_sha256: str,
         new_version: str,
+        use_octet_stream: bool = False,
     ) -> None:
         def progress_cb(pct: int, msg: str):
             self._emit_js(
                 f"window.AppEvents.onUpdateProgress({int(pct)}, {json.dumps(msg)}, false, false)"
             )
 
+        tok = str(self.cfg.get("github_token") or "").strip()
         self._record_log(f"Bắt đầu cập nhật tại chỗ từ: {package_source}", "info")
         res = updater.prepare_and_launch_inplace_update(
             package_source=package_source,
             is_remote_url=is_remote_url,
             expected_sha256=expected_sha256,
             new_version=new_version,
+            github_token=tok,
+            use_octet_stream=use_octet_stream,
             progress_cb=progress_cb,
         )
         if res.get("ok") and res.get("restarting"):
@@ -568,12 +584,13 @@ class ThuyVanDesktopApp:
         is_remote_url: bool = False,
         expected_sha256: str = "",
         new_version: str = "",
+        use_octet_stream: bool = False,
     ) -> Dict[str, Any]:
         if not package_source:
             return {"ok": False, "error": "Không có đường dẫn gói cập nhật."}
         threading.Thread(
             target=self._run_update_worker,
-            args=(package_source, bool(is_remote_url), expected_sha256, new_version),
+            args=(package_source, bool(is_remote_url), expected_sha256, new_version, bool(use_octet_stream)),
             daemon=True,
             name="ApplyUpdateWorker",
         ).start()

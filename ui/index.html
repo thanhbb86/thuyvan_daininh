@@ -407,7 +407,7 @@
                       <p class="tv-panel-desc">Tải và ghi đè trực tiếp phiên bản mới vào thư mục cài đặt, giữ nguyên 100% cấu hình, khóa Service Account, Shortcut & lịch khởi động cùng Windows.</p>
                     </div>
                   </div>
-                  <span class="io-badge io-badge-blue" id="upd-badge">v2.1.0</span>
+                  <span class="io-badge io-badge-blue" id="upd-badge">v2.2.0</span>
                 </div>
 
                 <div class="tv-sa-info-box">
@@ -420,11 +420,18 @@
                     <code id="upd-install-dir" class="tv-code">--</code>
                   </div>
                   <div class="tv-field" style="margin-top:4px;">
-                    <label for="cfg-update-source">Nguồn cập nhật (Thư mục dist_installer / Mạng LAN / URL version.json hoặc GitHub Releases API)</label>
+                    <label for="cfg-update-source">Nguồn cập nhật (Thư mục dist_installer / Mạng LAN / URL GitHub Releases API)</label>
                     <div class="tv-upd-source-row">
-                      <input type="text" id="cfg-update-source" class="io-input" placeholder="Ví dụ: E:\...\dist_installer hoặc https://.../version.json">
+                      <input type="text" id="cfg-update-source" class="io-input" placeholder="https://api.github.com/repos/thanhbb86/thuyvan_daininh/releases/latest">
                       <button class="io-btn io-btn-sm io-btn-secondary" id="btn-browse-update-dir">Chọn thư mục</button>
-                      <button class="io-btn io-btn-sm io-btn-secondary" id="btn-save-update-source">Lưu nguồn</button>
+                    </div>
+                  </div>
+                  <div class="tv-field" style="margin-top:4px;">
+                    <label for="cfg-github-token">GitHub Token — Chỉ dùng cho Repo Private (Fine-Grained PAT, quyền Contents: Read-only; để trống nếu Public/LAN)</label>
+                    <div class="tv-upd-source-row">
+                      <input type="password" id="cfg-github-token" class="io-input" placeholder="github_pat_... (lưu cục bộ trên máy này)">
+                      <button class="io-btn io-btn-sm io-btn-secondary" id="btn-toggle-token-vis" title="Hiện hoặc ẩn GitHub Token">Hiện</button>
+                      <button class="io-btn io-btn-sm io-btn-secondary" id="btn-save-update-source">Lưu cấu hình cập nhật</button>
                     </div>
                   </div>
                   <div class="tv-upd-status-text" id="upd-status-text">Nhấn "Kiểm tra bản mới" hoặc chọn trực tiếp file gói cập nhật .zip để cập nhật ngay.</div>

@@ -308,6 +308,9 @@
     if ($("cfg-update-source") && typeof cfg.update_source === "string") {
       $("cfg-update-source").value = cfg.update_source;
     }
+    if ($("cfg-github-token") && typeof cfg.github_token === "string") {
+      $("cfg-github-token").value = cfg.github_token;
+    }
   }
 
   function renderBuildInfo(buildInfo, installDir) {
@@ -457,7 +460,19 @@
       if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
       if (!hasApi()) return;
       IObitUI.toast("Đang kiểm tra phiên bản mới...", { type: "warning", duration: 2000 });
-      await window.pywebview.api.check_app_update($("cfg-update-source").value.trim());
+      await window.pywebview.api.check_app_update(
+        $("cfg-update-source").value.trim(),
+        $("cfg-github-token").value.trim()
+      );
+    });
+
+    $("btn-toggle-token-vis").addEventListener("click", () => {
+      const inp = $("cfg-github-token");
+      const btn = $("btn-toggle-token-vis");
+      if (!inp || !btn) return;
+      const isPwd = inp.type === "password";
+      inp.type = isPwd ? "text" : "password";
+      btn.textContent = isPwd ? "Ẩn" : "Hiện";
     });
 
     $("btn-browse-update-dir").addEventListener("click", async () => {
@@ -472,19 +487,21 @@
     $("btn-save-update-source").addEventListener("click", async () => {
       if (!hasApi()) return;
       const src = $("cfg-update-source").value.trim();
-      const res = await window.pywebview.api.save_update_source(src);
+      const tok = $("cfg-github-token").value.trim();
+      const res = await window.pywebview.api.save_update_source(src, tok);
       if (res && res.ok) {
-        IObitUI.toast("Đã lưu nguồn cập nhật!", { type: "success" });
+        IObitUI.toast("Đã lưu cấu hình nguồn cập nhật & GitHub Token!", { type: "success" });
       }
     });
 
     $("btn-upd-check").addEventListener("click", async () => {
       if (!hasApi()) return;
       const src = $("cfg-update-source").value.trim();
-      await window.pywebview.api.save_update_source(src);
+      const tok = $("cfg-github-token").value.trim();
+      await window.pywebview.api.save_update_source(src, tok);
       $("upd-status-text").className = "tv-upd-status-text is-warn";
       $("upd-status-text").textContent = "Đang kiểm tra nguồn cập nhật...";
-      await window.pywebview.api.check_app_update(src);
+      await window.pywebview.api.check_app_update(src, tok);
     });
 
     $("btn-upd-apply").addEventListener("click", async () => {
@@ -505,7 +522,8 @@
         info.package_source,
         !!info.is_remote_url,
         info.sha256 || "",
-        info.remote_version || ""
+        info.remote_version || "",
+        !!info.use_octet_stream
       );
       if (res && !res.ok) {
         $("btn-upd-apply").disabled = false;

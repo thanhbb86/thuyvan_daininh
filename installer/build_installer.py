@@ -133,6 +133,8 @@ def main() -> None:
 
     zip_mb = update_zip.stat().st_size / (1024 * 1024)
     zip_sha = compute_sha256(update_zip)
+    sha_path = OUT_INSTALLER_DIR / f"{UPDATE_ZIP_NAME}.sha256"
+    sha_path.write_text(f"{zip_sha}  {UPDATE_ZIP_NAME}\n", encoding="utf-8")
     print(f"[OK] Da nen {file_count} tep -> {update_zip.name} ({zip_mb:.1f} MB, SHA256={zip_sha[:12]}...)")
 
     # Xuat manifest version.json cho Auto-Updater

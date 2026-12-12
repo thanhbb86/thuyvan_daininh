@@ -46,6 +46,7 @@ def load_config() -> Dict:
         "output_dir": "output",
         "theme": "classic",
         "update_source": "",
+        "github_token": "",
     }
     if cfg_file.is_file():
         try:

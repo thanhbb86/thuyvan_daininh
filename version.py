@@ -1,7 +1,7 @@
 """
 Module: version.py
 Thong tin phien ban va dinh danh ban build cua ung dung Thuy Van Dai Ninh.
-Moi lan build bang installer/build_installer.py, build_meta.json se duoc tao tu dong
+Moi lan build bang installer/build_installer.py hoac release.ps1, build_meta.json se duoc tao tu dong
 de he thong Auto-Updater nhan dien chinh xac ban moi ke ca khi sua code nho.
 """
 
@@ -14,8 +14,10 @@ from typing import Dict
 from app_paths import get_install_dir, get_resource_dir
 
 APP_NAME = "Thủy Văn Đại Ninh"
-APP_VERSION = "2.1.0"
-DEFAULT_BUILD_ID = "20261211-01"
+APP_VERSION = "2.2.0"
+DEFAULT_BUILD_ID = "20261211-02"
+GITHUB_REPO = "thanhbb86/thuyvan_daininh"
+DEFAULT_GITHUB_RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 
 
 def get_build_info() -> Dict[str, str]:
@@ -26,6 +28,7 @@ def get_build_info() -> Dict[str, str]:
         "build_id": DEFAULT_BUILD_ID,
         "built_at": "",
         "notes": "",
+        "github_repo": GITHUB_REPO,
     }
     for root in (get_install_dir(), get_resource_dir(), Path(__file__).resolve().parent):
         meta_file = root / "build_meta.json"
