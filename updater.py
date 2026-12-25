@@ -485,97 +485,84 @@ def prepare_and_launch_inplace_update(
         if progress_cb:
             progress_cb(98, "Đang kích hoạt trình cập nhật tại chỗ và khởi động lại ứng dụng...")
 
-        helper_ps1 = Path(tempfile.gettempdir()) / f"thuyvan_apply_update_{os.getpid()}.ps1"
+        # @FIXED: Dung cmd.exe (.bat) + CREATE_NO_WINDOW|CREATE_NEW_PROCESS_GROUP + stdin=DEVNULL
+        # Khong dung CREATE_NO_WINDOW|DETACHED_PROCESS voi powershell.exe vi khien PS chet ngay sau Event 40961 tren Windows 11 GUI app - Do not remove
+        helper_bat = Path(tempfile.gettempdir()) / f"thuyvan_apply_update_{os.getpid()}.bat"
         cur_pid = os.getpid()
         main_exe_target = install_dir / MAIN_EXE_NAME
         backup_dir = data_dir / "update_backup_prev"
+        log_file = data_dir / "last_update.log"
 
-        def ps_q(s: Union[str, Path]) -> str:
-            return str(s).replace("'", "''")
+        def bat_esc(s: Union[str, Path]) -> str:
+            return str(s).replace("%", "%%")
 
-        ps_content = f"""$ErrorActionPreference = 'Stop'
-$appPid = {cur_pid}
-$installDir = '{ps_q(install_dir)}'
-$extractDir = '{ps_q(extract_dir)}'
-$stagingRoot = '{ps_q(staging_root)}'
-$backupDir = '{ps_q(backup_dir)}'
-$mainExe = '{ps_q(main_exe_target)}'
-$newVersion = '{ps_q(new_version)}'
-$uninstRegs = @('HKCU:\\{UNINSTALL_REG_PATHS[0]}', 'HKCU:\\{UNINSTALL_REG_PATHS[1]}')
-$logFile = '{ps_q(data_dir / "last_update.log")}'
+        reg_inno = f"HKCU\\{UNINSTALL_REG_PATHS[0]}"
+        reg_legacy = f"HKCU\\{UNINSTALL_REG_PATHS[1]}"
 
-function Write-Log($m) {{
-    $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-    Add-Content -Path $logFile -Value "[$ts] $m" -Encoding UTF8
-}}
-
-Write-Log "Bat dau cap nhat tai cho vao $installDir (cho PID=$appPid thoat)..."
-
-for ($i = 0; $i -lt 40; $i++) {{
-    $proc = Get-Process -Id $appPid -ErrorAction SilentlyContinue
-    if (-not $proc) {{ break }}
-    Start-Sleep -Milliseconds 500
-}}
-Get-Process -Name 'ThuyVanDaiNinh' -ErrorAction SilentlyContinue | ForEach-Object {{
-    try {{
-        if ($_.Path -and ($_.Path -ieq $mainExe)) {{
-            Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
-        }}
-    }} catch {{}}
-}}
-Start-Sleep -Milliseconds 800
-
-try {{
-    if (Test-Path $backupDir) {{ Remove-Item -Path $backupDir -Recurse -Force -ErrorAction SilentlyContinue }}
-    New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
-    Copy-Item -Path (Join-Path $installDir '*') -Destination $backupDir -Recurse -Force -ErrorAction SilentlyContinue
-
-    $rc = Start-Process -FilePath 'robocopy.exe' -ArgumentList "`"$extractDir`" `"$installDir`" /E /IS /IT /R:3 /W:1 /NFL /NDL /NJH /NJS" -NoNewWindow -Wait -PassThru
-    if ($rc.ExitCode -ge 8) {{
-        throw "Robocopy tra ve ma loi $($rc.ExitCode)"
-    }}
-
-    if ($newVersion) {{
-        foreach ($ur in $uninstRegs) {{
-            if (Test-Path $ur) {{
-                Set-ItemProperty -Path $ur -Name 'DisplayVersion' -Value $newVersion -ErrorAction SilentlyContinue
-            }}
-        }}
-    }}
-
-    Write-Log "Cap nhat thanh cong! Khoi dong lai $mainExe"
-    Remove-Item -Path $backupDir -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -Path $stagingRoot -Recurse -Force -ErrorAction SilentlyContinue
-}} catch {{
-    Write-Log "LOI CAP NHAT: $($_.Exception.Message). Dang khoi phuc ban cu..."
-    if (Test-Path $backupDir) {{
-        Start-Process -FilePath 'robocopy.exe' -ArgumentList "`"$backupDir`" `"$installDir`" /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS" -NoNewWindow -Wait | Out-Null
-    }}
-}}
-
-if (Test-Path $mainExe) {{
-    Start-Process -FilePath $mainExe -WorkingDirectory $installDir
-}}
-Start-Sleep -Seconds 1
-Remove-Item -Path $PSCommandPath -Force -ErrorAction SilentlyContinue
-"""
-        helper_ps1.write_text(ps_content, encoding="utf-8-sig")
+        bat_content = (
+            "@echo off\r\n"
+            "chcp 65001 >nul\r\n"
+            "setlocal EnableExtensions\r\n"
+            f'set "APP_PID={cur_pid}"\r\n'
+            f'set "INSTALL_DIR={bat_esc(install_dir)}"\r\n'
+            f'set "EXTRACT_DIR={bat_esc(extract_dir)}"\r\n'
+            f'set "STAGING_ROOT={bat_esc(staging_root)}"\r\n'
+            f'set "BACKUP_DIR={bat_esc(backup_dir)}"\r\n'
+            f'set "MAIN_EXE={bat_esc(main_exe_target)}"\r\n'
+            f'set "NEW_VERSION={bat_esc(new_version)}"\r\n'
+            f'set "LOG_FILE={bat_esc(log_file)}"\r\n'
+            "\r\n"
+            'echo [%DATE% %TIME%] Bat dau cap nhat tai cho vao "%INSTALL_DIR%" (cho PID=%APP_PID% thoat)...>>"%LOG_FILE%"\r\n'
+            "\r\n"
+            "for /L %%I in (1,1,20) do (\r\n"
+            '    tasklist /FI "PID eq %APP_PID%" /NH 2>nul | findstr /R /C:" %APP_PID% " >nul\r\n'
+            "    if errorlevel 1 goto :pid_exited\r\n"
+            "    ping 127.0.0.1 -n 2 >nul\r\n"
+            ")\r\n"
+            'taskkill /PID %APP_PID% /T /F >nul 2>&1\r\n'
+            ":pid_exited\r\n"
+            "ping 127.0.0.1 -n 2 >nul\r\n"
+            "\r\n"
+            'if exist "%BACKUP_DIR%" rmdir /S /Q "%BACKUP_DIR%" >nul 2>&1\r\n'
+            'mkdir "%BACKUP_DIR%" >nul 2>&1\r\n'
+            'robocopy "%INSTALL_DIR%" "%BACKUP_DIR%" /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NC /NS /NP >nul\r\n'
+            "\r\n"
+            'robocopy "%EXTRACT_DIR%" "%INSTALL_DIR%" /E /IS /IT /R:5 /W:1 /NFL /NDL /NJH /NJS /NC /NS /NP >>"%LOG_FILE%" 2>&1\r\n'
+            'set "RC=%ERRORLEVEL%"\r\n'
+            "if %RC% GEQ 8 (\r\n"
+            '    echo [%DATE% %TIME%] LOI CAP NHAT: Robocopy ma loi %RC%. Dang khoi phuc ban cu...>>"%LOG_FILE%"\r\n'
+            '    robocopy "%BACKUP_DIR%" "%INSTALL_DIR%" /E /IS /IT /R:3 /W:1 /NFL /NDL /NJH /NJS /NC /NS /NP >nul\r\n'
+            "    goto :launch_app\r\n"
+            ")\r\n"
+            "\r\n"
+            'if not "%NEW_VERSION%"=="" (\r\n'
+            f'    reg query "{reg_inno}" >nul 2>&1 && reg add "{reg_inno}" /v DisplayVersion /t REG_SZ /d "%NEW_VERSION%" /f >nul 2>&1\r\n'
+            f'    reg query "{reg_legacy}" >nul 2>&1 && reg add "{reg_legacy}" /v DisplayVersion /t REG_SZ /d "%NEW_VERSION%" /f >nul 2>&1\r\n'
+            ")\r\n"
+            "\r\n"
+            'echo [%DATE% %TIME%] Cap nhat thanh cong len v%NEW_VERSION%! Khoi dong lai "%MAIN_EXE%"...>>"%LOG_FILE%"\r\n'
+            'if exist "%BACKUP_DIR%" rmdir /S /Q "%BACKUP_DIR%" >nul 2>&1\r\n'
+            'if exist "%STAGING_ROOT%" rmdir /S /Q "%STAGING_ROOT%" >nul 2>&1\r\n'
+            "\r\n"
+            ":launch_app\r\n"
+            'if exist "%MAIN_EXE%" (\r\n'
+            '    start "" /D "%INSTALL_DIR%" "%MAIN_EXE%"\r\n'
+            ")\r\n"
+            "ping 127.0.0.1 -n 2 >nul\r\n"
+            'del /F /Q "%~f0" >nul 2>&1\r\n'
+            "exit /b 0\r\n"
+        )
+        # Ghi UTF-8 KHONG BOM de cmd.exe doc dung dong @echo off
+        helper_bat.write_text(bat_content, encoding="utf-8")
 
         subprocess.Popen(
-            [
-                "powershell.exe",
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-WindowStyle",
-                "Hidden",
-                "-File",
-                str(helper_ps1),
-            ],
+            ["cmd.exe", "/c", str(helper_bat)],
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            close_fds=True,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            | getattr(subprocess, "DETACHED_PROCESS", 0),
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
         )
 
         return {

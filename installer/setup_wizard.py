@@ -26,7 +26,7 @@ import winreg
 import zipfile
 
 APP_NAME = "Thủy Văn Đại Ninh"
-APP_VERSION = "2.3.1"
+APP_VERSION = "2.3.2"
 APP_PUBLISHER = "Thủy Điện Đại Ninh — EVN Sync"
 DEFAULT_INSTALL_DIR = r"C:\ThuyVanDaiNinh"
 MAIN_EXE_NAME = "ThuyVanDaiNinh.exe"
