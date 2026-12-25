@@ -50,7 +50,7 @@ if ($LASTEXITCODE -ne 0) { throw "build_installer.py that bai!" }
 $OutDir = Join-Path $RootDir "dist_installer"
 $ZipPath = Join-Path $OutDir $UpdateZipName
 $ShaPath = Join-Path $OutDir "$UpdateZipName.sha256"
-$SetupExePath = Join-Path $OutDir "Setup_ThuyVanDaiNinh.exe"
+$SetupExePath = Join-Path $OutDir "ThuyVanDaiNinh_Setup_v$CleanVer.exe"
 $HashVal = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLower()
 
 if ($LocalOnly) {
@@ -89,6 +89,12 @@ $Notes
 $Assets = @($ZipPath, $ShaPath)
 if (Test-Path $SetupExePath) {
     $Assets += $SetupExePath
+}
+foreach ($extraName in @("ThuyDienDaiNinh_Trust.cer", "Cai_Chung_Chi_Noi_Bo.bat")) {
+    $extraPath = Join-Path $OutDir $extraName
+    if (Test-Path $extraPath) {
+        $Assets += $extraPath
+    }
 }
 
 gh release create $TagName @Assets --repo $RepoSlug --title "$AppName $TagName" --notes $ReleaseBody --latest

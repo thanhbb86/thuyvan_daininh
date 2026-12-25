@@ -1,16 +1,69 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
 PyInstaller spec cho ung dung chinh: ThuyVanDaiNinh (onedir).
-Dong goi day du pywebview (Edge WebView2 + pythonnet), giao dien IObit UI Kit (ui/),
-icon/logo va config.json mac dinh.
-TUYET DOI KHONG nhung service_account.json / credentials.json / token.json vao ban phan phoi.
+Da loai bo hoan toan pandas, numpy, tkinter de giam >500 tep .pyd/.dll,
+tang toc khoi dong, giam dung luong ~70% va giam toi da canh bao nham tu Antivirus.
 """
 
 import os
+import re
 from PyInstaller.utils.hooks import collect_all
 
 block_cipher = None
 base_dir = os.path.dirname(os.path.abspath(SPEC))
+
+# Doc APP_VERSION tu version.py de gan PE Version Info cho ThuyVanDaiNinh.exe
+ver_str = "2.3.0"
+try:
+    with open(os.path.join(base_dir, "version.py"), "r", encoding="utf-8") as vf:
+        m = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', vf.read())
+        if m:
+            ver_str = m.group(1)
+except Exception:
+    pass
+
+v_nums = [int(x) for x in re.findall(r"\d+", ver_str)]
+while len(v_nums) < 4:
+    v_nums.append(0)
+v_tuple = tuple(v_nums[:4])
+v_dot = ".".join(str(x) for x in v_tuple)
+
+ver_info_path = os.path.join(base_dir, "build", "version_app.txt")
+os.makedirs(os.path.dirname(ver_info_path), exist_ok=True)
+with open(ver_info_path, "w", encoding="utf-8") as f:
+    f.write(
+        f"""VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers={v_tuple},
+    prodvers={v_tuple},
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo([
+      StringTable(
+        '040904B0',
+        [
+          StringStruct('CompanyName', 'Thuy Dien Dai Ninh - EVN Sync'),
+          StringStruct('FileDescription', 'He thong giam sat va dong bo Thuy van Ho Dai Ninh'),
+          StringStruct('FileVersion', '{v_dot}'),
+          StringStruct('InternalName', 'ThuyVanDaiNinh'),
+          StringStruct('LegalCopyright', 'Copyright (c) 2026 Thuy Dien Dai Ninh'),
+          StringStruct('OriginalFilename', 'ThuyVanDaiNinh.exe'),
+          StringStruct('ProductName', 'Thuy Van Dai Ninh'),
+          StringStruct('ProductVersion', '{v_dot}')
+        ]
+      )
+    ]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)
+"""
+    )
 
 wv_datas, wv_binaries, wv_hidden = collect_all("webview")
 pn_datas, pn_binaries, pn_hidden = collect_all("pythonnet")
@@ -41,13 +94,13 @@ hiddenimports = list(
             "google.auth",
             "google.auth.transport.requests",
             "gspread",
-            "pandas",
             "openpyxl",
             "openpyxl.styles",
             "bottle",
             "app_paths",
             "version",
             "updater",
+            "single_instance",
             "crawler",
             "gsheet_sync",
             "google_auth_manager",
@@ -66,7 +119,18 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["matplotlib", "scipy", "numpy.tests", "pytest", "IPython"],
+    excludes=[
+        "pandas",
+        "numpy",
+        "scipy",
+        "matplotlib",
+        "pytz",
+        "tzdata",
+        "tkinter",
+        "_tkinter",
+        "pytest",
+        "IPython",
+    ],
     noarchive=False,
     optimize=0,
 )
@@ -90,6 +154,7 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=os.path.join(base_dir, "app_icon.ico"),
+    version=ver_info_path,
 )
 
 coll = COLLECT(

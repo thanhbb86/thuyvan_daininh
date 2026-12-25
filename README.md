@@ -1,4 +1,4 @@
-# Thủy Văn Đại Ninh — Hệ Thống Giám Sát & Đồng Bộ EVN (v2.1.0)
+# Thủy Văn Đại Ninh — Hệ Thống Giám Sát & Đồng Bộ EVN (v2.3.0)
 
 Ứng dụng Desktop Windows chạy ổn định 24/7 giúp tự động thu thập số liệu quan trắc thủy văn theo giờ từ Cổng thông tin Hồ chứa Thủy điện EVN (mặc định **Hồ Đại Ninh — ID: 45**), đồng bộ 2 chiều lên Google Sheets bằng **Google Service Account**, sở hữu giao diện **IObit UI Kit v16 (Dual-Theme Classic Dark & White Light)** và tích hợp cơ chế **Tự động cập nhật tại chỗ (In-Place Auto-Updater)** không cần gỡ cài đặt cũ.
 
@@ -18,9 +18,9 @@
 ## Công nghệ sử dụng
 - **Ngôn ngữ:** Python 3.12+
 - **Giao diện Desktop:** `pywebview` (Microsoft Edge WebView2) + **IObit UI Kit v16** (HTML5, CSS Variables, Vanilla JS)
-- **Xử lý dữ liệu & Xuất báo cáo:** `pandas`, `openpyxl` (Excel `.xlsx` & CSV `utf-8-sig` ghi nguyên tử)
+- **Xử lý dữ liệu & Xuất báo cáo:** `openpyxl` & `csv` chuẩn Python (Excel `.xlsx` & CSV `utf-8-sig` ghi nguyên tử — đã gỡ bỏ hoàn toàn `pandas`/`numpy` để giảm hơn 700 tệp `.pyd`/`.dll`)
 - **Tích hợp Google Sheets:** `gspread`, `google-auth` (`service_account.Credentials`)
-- **Tiện ích Windows & Đóng gói:** `pystray`, `Pillow`, `PyInstaller`
+- **Tiện ích Windows & Đóng gói:** `pystray`, `Pillow`, `PyInstaller` + **Inno Setup 6** (bộ cài đặt chuẩn Windows ~25 MB, hỗ trợ Single-Instance & tự cập nhật tại chỗ)
 
 ---
 

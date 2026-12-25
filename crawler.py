@@ -4,6 +4,7 @@ Thu thap so lieu thuy van theo gio cho ho thuy dien tu Cong thong tin EVN.
 Nguon: https://hochuathuydien.evn.com.vn/PageHoChuaThuyDienEmbedEVN.aspx
 """
 
+import csv
 import os
 import sys
 import re
@@ -15,8 +16,7 @@ import urllib.parse
 from pathlib import Path
 from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import List, Dict, Optional, Union
-import pandas as pd
+from typing import Any, List, Dict, Optional, Union
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -299,12 +299,27 @@ class DaiNinhCrawler:
 
         return None
 
-    def to_dataframe(self, data: List[Dict]) -> pd.DataFrame:
-        """Chuyen doi danh sach sang DataFrame (10 cot chuan da loai bo cot thua)"""
+    def to_dataframe(self, data: List[Dict]) -> Any:
+        """Tuy chon: Chuyen doi danh sach sang pandas DataFrame (lazy import de khong keo pandas vao ban .exe)."""
+        import pandas as pd  # Lazy import
+
         df = pd.DataFrame(data)
         cols = [c for c in self.COLUMNS_MAP.keys() if c in df.columns]
-        df = df[cols].rename(columns=self.COLUMNS_MAP)
-        return df
+        return df[cols].rename(columns=self.COLUMNS_MAP)
+
+    def _records_to_table(self, data: Any) -> tuple[List[str], List[List[Any]]]:
+        """Chuan hoa List[Dict] (hoac DataFrame) thanh (headers, rows) 10 cot chuan khong can pandas."""
+        if isinstance(data, list):
+            keys = list(self.COLUMNS_MAP.keys())
+            headers = [self.COLUMNS_MAP[k] for k in keys]
+            rows = [[item.get(k, "") if item.get(k) is not None else "" for k in keys] for item in data]
+            return headers, rows
+        # Tuong thich nguoc neu caller truyen pandas DataFrame
+        if hasattr(data, "columns") and hasattr(data, "values"):
+            headers = [str(c) for c in data.columns]
+            rows = [[("" if v is None else v) for v in row] for row in data.values.tolist()]
+            return headers, rows
+        return list(self.COLUMNS_MAP.values()), []
 
     def crawl_key_hours(self, date_str: str, hours: Optional[List[str]] = None) -> List[Dict]:
         """
@@ -341,53 +356,55 @@ class DaiNinhCrawler:
 
         return [results[h] for h in valid_hours if h in results]
 
-    def export_excel(self, data: Union[List[Dict], pd.DataFrame], output_path: Union[str, Path]):
-        """Xuat file Excel 10 cot chuan dep mat (Atomic File Write)."""
-        # @FIXED: Dung pathlib.Path + ghi nguyen tu (.tmp -> os.replace) de tranh NameError thieu os & hong file
+    def export_excel(self, data: Union[List[Dict], Any], output_path: Union[str, Path]):
+        """Xuat file Excel 10 cot chuan dep mat bang openpyxl thuan (khong can pandas/numpy, Atomic File Write)."""
+        # @FIXED: Dung openpyxl thuan + pathlib.Path + ghi nguyen tu (.tmp -> os.replace), loai bo phu thuoc pandas/numpy
+        from openpyxl import Workbook
+        from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
         out_path = Path(output_path).resolve()
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        if isinstance(data, list):
-            df = self.to_dataframe(data)
-        else:
-            df = data
+        headers, rows = self._records_to_table(data)
 
         tmp_path = out_path.with_name(f".{out_path.stem}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp.xlsx")
         try:
-            with pd.ExcelWriter(tmp_path, engine="openpyxl") as writer:
-                df.to_excel(writer, sheet_name="ThuyVan", index=False)
-                ws = writer.sheets["ThuyVan"]
+            wb = Workbook()
+            ws = wb.active
+            ws.title = "ThuyVan"
 
-                from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+            header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+            header_fill = PatternFill(start_color="1F497D", end_color="1F497D", fill_type="solid")
+            align_center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            align_right = Alignment(horizontal="right", vertical="center")
+            border_thin = Side(border_style="thin", color="D9D9D9")
+            cell_border = Border(left=border_thin, right=border_thin, top=border_thin, bottom=border_thin)
 
-                header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-                header_fill = PatternFill(start_color="1F497D", end_color="1F497D", fill_type="solid")
-                align_center = Alignment(horizontal="center", vertical="center", wrap_text=True)
-                align_right = Alignment(horizontal="right", vertical="center")
-                border_thin = Side(border_style="thin", color="D9D9D9")
-                cell_border = Border(left=border_thin, right=border_thin, top=border_thin, bottom=border_thin)
+            ws.append(headers)
+            ws.row_dimensions[1].height = 28
+            for col_idx in range(1, len(headers) + 1):
+                cell = ws.cell(row=1, column=col_idx)
+                cell.font = header_font
+                cell.fill = header_fill
+                cell.alignment = align_center
 
-                ws.row_dimensions[1].height = 28
-                for col_idx in range(1, len(df.columns) + 1):
-                    cell = ws.cell(row=1, column=col_idx)
-                    cell.font = header_font
-                    cell.fill = header_fill
-                    cell.alignment = align_center
+            for r_offset, row_vals in enumerate(rows, start=2):
+                ws.append(row_vals)
+                ws.row_dimensions[r_offset].height = 20
+                for col_idx in range(1, len(headers) + 1):
+                    cell = ws.cell(row=r_offset, column=col_idx)
+                    cell.border = cell_border
+                    if col_idx == 1:
+                        cell.alignment = align_center
+                    else:
+                        cell.alignment = align_right
 
-                for row_idx in range(2, len(df) + 2):
-                    ws.row_dimensions[row_idx].height = 20
-                    for col_idx in range(1, len(df.columns) + 1):
-                        cell = ws.cell(row=row_idx, column=col_idx)
-                        cell.border = cell_border
-                        if col_idx == 1:
-                            cell.alignment = align_center
-                        else:
-                            cell.alignment = align_right
+            for col in ws.columns:
+                max_len = max((len(str(cell.value or "")) for cell in col), default=10)
+                col_letter = col[0].column_letter
+                ws.column_dimensions[col_letter].width = max(max_len + 4, 12)
 
-                for col in ws.columns:
-                    max_len = max(len(str(cell.value or "")) for cell in col)
-                    col_letter = col[0].column_letter
-                    ws.column_dimensions[col_letter].width = max(max_len + 4, 12)
-
+            wb.save(tmp_path)
+            wb.close()
             os.replace(tmp_path, out_path)
             print(f"[OK] Da xuat file Excel (10 cot): {out_path}")
         except Exception:
@@ -398,19 +415,19 @@ class DaiNinhCrawler:
                 pass
             raise
 
-    def export_csv(self, data: Union[List[Dict], pd.DataFrame], output_path: Union[str, Path]):
-        """Xuat file CSV 10 cot chuan UTF-8 BOM (Atomic File Write)."""
-        # @FIXED: Dung pathlib.Path + ghi nguyen tu (.tmp -> os.replace) voi encoding utf-8-sig
+    def export_csv(self, data: Union[List[Dict], Any], output_path: Union[str, Path]):
+        """Xuat file CSV 10 cot chuan UTF-8 BOM bang thu vien csv tich hop (Atomic File Write)."""
+        # @FIXED: Dung csv thuan + pathlib.Path + ghi nguyen tu (.tmp -> os.replace) voi encoding utf-8-sig
         out_path = Path(output_path).resolve()
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        if isinstance(data, list):
-            df = self.to_dataframe(data)
-        else:
-            df = data
+        headers, rows = self._records_to_table(data)
 
         tmp_path = out_path.with_name(f".{out_path.stem}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp.csv")
         try:
-            df.to_csv(tmp_path, index=False, encoding="utf-8-sig")
+            with open(tmp_path, "w", encoding="utf-8-sig", newline="") as f:
+                writer = csv.writer(f)
+                writer.writerow(headers)
+                writer.writerows(rows)
             os.replace(tmp_path, out_path)
             print(f"[OK] Da xuat file CSV (10 cot): {out_path}")
         except Exception:

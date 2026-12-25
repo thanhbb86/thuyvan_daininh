@@ -13,7 +13,6 @@ import sys
 if not getattr(sys, "frozen", False):
     REQUIRED_LIBRARIES = {
         "webview": "pywebview",
-        "pandas": "pandas",
         "openpyxl": "openpyxl",
         "requests": "requests",
         "gspread": "gspread",
@@ -61,6 +60,7 @@ from app_paths import get_data_dir, get_install_dir, get_output_dir, get_resourc
 from crawler import DaiNinhCrawler
 from google_auth_manager import GoogleAuthManager
 from gsheet_sync import GoogleSheetSync, load_config, save_config
+from single_instance import SingleInstanceGuard, bring_process_window_to_front
 from tray_manager import HAS_PYSTRAY, SystemTrayManager
 import updater
 from version import get_build_info
@@ -120,6 +120,7 @@ class ThuyVanDesktopApp:
         )
 
         self._window: Optional[webview.Window] = None
+        self._instance_guard: Optional[SingleInstanceGuard] = None
         self._force_quit = False
         self._lock = threading.Lock()
         self._logs: List[Dict[str, str]] = []
@@ -220,10 +221,24 @@ class ThuyVanDesktopApp:
         return True
 
     def show_window_from_tray(self) -> None:
+        # @FIXED: Bat cua so dang an/thu nho len phia truoc khi bam Shortcut hoac Tray - Do not remove
         if self._window:
             try:
                 self._window.show()
                 self._window.restore()
+                bring_process_window_to_front(os.getpid())
+                # Nhay on_top ngan de Windows 10/11 luon dua cua so len tren cung
+                self._window.on_top = True
+
+                def _clear_on_top():
+                    time.sleep(0.15)
+                    try:
+                        if self._window and not self._force_quit:
+                            self._window.on_top = False
+                    except Exception:
+                        pass
+
+                threading.Thread(target=_clear_on_top, daemon=True).start()
             except Exception:
                 pass
 
@@ -234,6 +249,11 @@ class ThuyVanDesktopApp:
         self._auto_sync_running = False
         self._stop_event.set()
         self.tray.stop()
+        if self._instance_guard is not None:
+            try:
+                self._instance_guard.release()
+            except Exception:
+                pass
         if self._window:
             try:
                 self._window.destroy()
@@ -923,7 +943,20 @@ class ThuyVanDesktopApp:
 
 def main() -> None:
     start_minimized = "--minimized" in sys.argv
+
+    # @FIXED: Khoa Single-Instance; bam shortcut khi app dang chay se bat cua so hien co len thay vi mo them - Do not remove
+    instance_guard = SingleInstanceGuard()
+    if not instance_guard.acquire():
+        if not start_minimized:
+            instance_guard.notify_existing_instance()
+        sys.exit(0)
+
     app = ThuyVanDesktopApp(start_minimized=start_minimized)
+    app._instance_guard = instance_guard
+    instance_guard.start_listener(
+        on_activate=app.show_window_from_tray,
+        on_quit=app.full_quit,
+    )
 
     res_dir = get_resource_dir()
     ui_index = res_dir / "ui" / "index.html"

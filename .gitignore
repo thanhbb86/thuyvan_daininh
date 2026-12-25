@@ -1,8 +1,13 @@
-# Bao mat - Khong bao gio commit khoa xac thuc Google
+# Bao mat - Khong bao gio commit khoa xac thuc Google hoac khoa bi mat ky so
 service_account.json
 credentials.json
 token.json
 .env
+certs/private/
+*.pfx
+*.p12
+*.key
+*.pwd
 
 # Du lieu runtime & xuat bao cao
 output/

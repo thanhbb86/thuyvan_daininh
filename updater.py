@@ -33,8 +33,11 @@ from version import DEFAULT_GITHUB_RELEASE_API, get_build_info
 
 MAIN_EXE_NAME = "ThuyVanDaiNinh.exe"
 UPDATE_ZIP_DEFAULT_NAME = "ThuyVanDaiNinh_update.zip"
-UNINSTALL_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ThuyVanDaiNinh"
-USER_AGENT = "ThuyVanDaiNinh-Updater/2.2"
+UNINSTALL_REG_PATHS = (
+    r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{B4E9A5D2-7C11-4F8A-9E3B-6D2F1A8E9C41}_is1",
+    r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ThuyVanDaiNinh",
+)
+USER_AGENT = "ThuyVanDaiNinh-Updater/2.3"
 
 
 def parse_version_tuple(ver: str) -> Tuple[int, ...]:
@@ -498,7 +501,7 @@ $stagingRoot = '{ps_q(staging_root)}'
 $backupDir = '{ps_q(backup_dir)}'
 $mainExe = '{ps_q(main_exe_target)}'
 $newVersion = '{ps_q(new_version)}'
-$uninstReg = 'HKCU:\\{UNINSTALL_REG_PATH}'
+$uninstRegs = @('HKCU:\\{UNINSTALL_REG_PATHS[0]}', 'HKCU:\\{UNINSTALL_REG_PATHS[1]}')
 $logFile = '{ps_q(data_dir / "last_update.log")}'
 
 function Write-Log($m) {{
@@ -532,8 +535,12 @@ try {{
         throw "Robocopy tra ve ma loi $($rc.ExitCode)"
     }}
 
-    if ($newVersion -and (Test-Path $uninstReg)) {{
-        Set-ItemProperty -Path $uninstReg -Name 'DisplayVersion' -Value $newVersion -ErrorAction SilentlyContinue
+    if ($newVersion) {{
+        foreach ($ur in $uninstRegs) {{
+            if (Test-Path $ur) {{
+                Set-ItemProperty -Path $ur -Name 'DisplayVersion' -Value $newVersion -ErrorAction SilentlyContinue
+            }}
+        }}
     }}
 
     Write-Log "Cap nhat thanh cong! Khoi dong lai $mainExe"

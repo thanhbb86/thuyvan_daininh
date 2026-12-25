@@ -8,10 +8,13 @@ tuy chon xoa du lieu %LOCALAPPDATA%\\ThuyVanDaiNinh va tu xoa thu muc cai dat.
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
@@ -86,16 +89,30 @@ def remove_registry_entries() -> None:
 
 
 def stop_running_app() -> None:
-    try:
-        subprocess.run(
-            ["taskkill", "/F", "/IM", "ThuyVanDaiNinh.exe"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            timeout=10,
-        )
-    except Exception:
-        pass
+    """Gui lenh IPC QUIT lich su qua instance.json de app dang chay an tu thoat (khong dung taskkill /F)."""
+    # @FIXED: Dung IPC QUIT qua loopback 127.0.0.1 tranh False Positive Kaspersky PDM
+    inst_file = get_data_dir() / "instance.json"
+    if inst_file.is_file():
+        try:
+            info = json.loads(inst_file.read_text(encoding="utf-8"))
+            port = int(info.get("port") or 0)
+            pid = int(info.get("pid") or 0)
+            if port > 0:
+                with socket.create_connection(("127.0.0.1", port), timeout=1.5) as s:
+                    s.settimeout(1.5)
+                    s.sendall(b"QUIT\n")
+                    s.recv(32)
+                if pid:
+                    SYNCHRONIZE = 0x00100000
+                    h = ctypes.windll.kernel32.OpenProcess(SYNCHRONIZE, False, pid)
+                    if h:
+                        try:
+                            ctypes.windll.kernel32.WaitForSingleObject(h, 5000)
+                        finally:
+                            ctypes.windll.kernel32.CloseHandle(h)
+                time.sleep(0.5)
+        except Exception:
+            pass
 
 
 def schedule_self_delete(install_dir: Path) -> None:

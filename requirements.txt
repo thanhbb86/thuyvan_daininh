@@ -1,6 +1,5 @@
-# Cac thu vien can thiet de chay truc tiep tu ma nguon Python:
+# Cac thu vien can thiet de chay truc tiep tu ma nguon Python (khong can pandas/numpy):
 pywebview>=5.0.0
-pandas>=2.0.0
 openpyxl>=3.1.0
 requests>=2.28.0
 gspread>=6.0.0

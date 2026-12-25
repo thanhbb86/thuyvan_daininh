@@ -10,6 +10,7 @@ Trước khi thêm tính năng hoặc sửa bất kỳ file nào, bắt buộc �
 - `ui/` (`index.html`, `app.css`, `app.js`, `assets/iobit/`): Tầng Giao diện người dùng theo chuẩn **IObit UI Kit v16** (Dual-Theme Classic Dark & White Light). Chỉ hiển thị dữ liệu, gửi yêu cầu qua `window.pywebview.api.*` và nhận sự kiện từ `window.AppEvents.*`. TUYỆT ĐỐI KHÔNG đọc/ghi ổ cứng trực tiếp hay chứa logic nghiệp vụ cào EVN/Google Sheets.
 - `gui.py`: Tầng Điều phối (Desktop Bridge Controller). Khởi tạo cửa sổ `pywebview` (Edge WebView2), điều phối Worker Threads, quản lý vòng lặp Auto-Sync bằng `threading.Event` và nối `tray_manager.py` với `ui/`.
 - `tray_manager.py`: Quản lý biểu tượng khay hệ thống Windows (`pystray`) và thông báo tự tắt sau 10 giây.
+- `single_instance.py`: Khóa đơn bản thể (`SingleInstanceGuard` — Windows Named Mutex + Loopback IPC `127.0.0.1`) để bấm Shortcut Desktop luôn bật cửa sổ đang chạy lên phía trước thay vì mở thêm tiến trình mới.
 - `crawler.py`: Tầng Dịch vụ thu thập số liệu EVN (`DaiNinhCrawler`) 10 cột chuẩn đa luồng và xuất Excel/CSV bằng Atomic Write (`utf-8-sig`).
 - `google_auth_manager.py`: Tầng Dịch vụ xác thực **Google Service Account** (`service_account.json`), kiểm tra hợp lệ khóa, xác minh quyền truy cập Spreadsheet.
 - `gsheet_sync.py`: Tầng Dịch vụ đồng bộ Google Sheets (`GoogleSheetSync`): khuôn mẫu cố định 25 dòng cho sheet ngày (`daininh`), lưu trữ năm 3 mốc `07:00`/`16:00`/`24:00` (`data_daininh`), điền bù quá khứ, và đọc/ghi `config.json`.
@@ -17,7 +18,7 @@ Trước khi thêm tính năng hoặc sửa bất kỳ file nào, bắt buộc �
 - `version.py` & `updater.py`: Quản lý phiên bản (`build_meta.json`), kiểm tra manifest (`version.json` / GitHub Releases API), xác minh SHA-256 và thực thi cập nhật tại chỗ (In-Place Hot-Swap + rollback an toàn).
 - `windows_autostart.py`: Quản lý Registry khởi động cùng Windows (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`) kèm cơ chế tự kiểm tra/đồng bộ lại đường dẫn.
 - `sync_archive.py`: Công cụ CLI độc lập chạy đồng bộ/điền bù `data_daininh`.
-- `installer/` (`setup_wizard.py`, `uninstaller.py`, `build_installer.py`): Bộ công cụ đóng gói file cài đặt `Setup_ThuyVanDaiNinh.exe` cài trực tiếp lên ổ `C:\` cho máy tính khác.
+- `installer/` (`ThuyVanDaiNinh.iss`, `build_installer.py`): Bộ đóng gói chuẩn Windows bằng **Inno Setup 6** xuất `Setup_ThuyVanDaiNinh.exe` (~25 MB) cài trực tiếp lên `C:\ThuyVanDaiNinh`, cùng gói cập nhật In-Place `.zip` & `.sha256`.
 
 ## 2. LUỒNG DỮ LIỆU BẮT BUỘC (STRICT DATA FLOW)
 `[IObit UI (ui/)] <--(pywebview JS API / AppEvents)--> [Controller (gui.py)] <--> [Services (crawler.py, gsheet_sync.py, google_auth_manager.py, windows_autostart.py)] <--> [Sandbox Storage (app_paths.py -> %LOCALAPPDATA%\ThuyVanDaiNinh) / EVN / Google Sheets API]`

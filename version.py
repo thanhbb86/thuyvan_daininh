@@ -14,8 +14,8 @@ from typing import Dict
 from app_paths import get_install_dir, get_resource_dir
 
 APP_NAME = "Thủy Văn Đại Ninh"
-APP_VERSION = "2.2.0"
-DEFAULT_BUILD_ID = "20261211-02"
+APP_VERSION = "2.3.0"
+DEFAULT_BUILD_ID = "20261225-02"
 GITHUB_REPO = "thanhbb86/thuyvan_daininh"
 DEFAULT_GITHUB_RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 
