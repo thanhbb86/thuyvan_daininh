@@ -14,6 +14,12 @@
     lastUpdateInfo: null,
   };
 
+  // @FIXED: Chong gan trung su kien click 2 lan (DOMContentLoaded + pywebviewready) lam nut Bat Tu Dong bi Bat->Tat tuc thi - Do not remove
+  let uiInitialized = false;
+  let apiBootstrapped = false;
+  let autoTogglePending = false;
+  let apiWaitTimer = null;
+
   function $(id) {
     return document.getElementById(id);
   }
@@ -254,12 +260,12 @@
     const btnLbl = $("btn-auto-label");
 
     if (state.autoRunning) {
-      pill.className = "io-badge io-badge-green is-pulsing";
+      pill.className = "io-badge io-badge-green is-pulsing tv-pill-clickable";
       pillText.textContent = "Tự động: Đang chạy";
       btn.className = "io-btn io-btn-sm io-btn-soft-danger";
       btnLbl.textContent = "⏹ Dừng Tự Động";
     } else {
-      pill.className = "io-badge io-badge-blue";
+      pill.className = "io-badge io-badge-blue tv-pill-clickable";
       pillText.textContent = "Tự động: Tắt";
       btn.className = "io-btn io-btn-sm io-btn-outline-green";
       btnLbl.textContent = "▶ Bật Tự Động";
@@ -555,10 +561,34 @@
       if (res && !res.ok) IObitUI.toast(res.error || "Lỗi lấy giờ mới nhất", { type: "danger" });
     });
 
-    $("btn-toggle-auto").addEventListener("click", async () => {
-      if (!hasApi()) return;
-      const res = await window.pywebview.api.toggle_auto_sync();
-      if (res) renderAutoSyncState(res.running);
+    async function handleToggleAutoSync() {
+      if (!hasApi() || autoTogglePending) return;
+      autoTogglePending = true;
+      try {
+        const res = await window.pywebview.api.toggle_auto_sync();
+        if (res && typeof res.running === "boolean") {
+          renderAutoSyncState(res.running);
+          IObitUI.toast(
+            res.running
+              ? "Đã BẬT chế độ tự động đồng bộ theo giờ (24/7)."
+              : "Đã TẮT chế độ tự động đồng bộ.",
+            { type: res.running ? "success" : "warning", duration: 2500 }
+          );
+        }
+      } catch (err) {
+        IObitUI.toast(`Không thể chuyển chế độ tự động: ${err}`, { type: "danger" });
+      } finally {
+        autoTogglePending = false;
+      }
+    }
+
+    $("btn-toggle-auto").addEventListener("click", handleToggleAutoSync);
+    $("pill-auto-status").addEventListener("click", handleToggleAutoSync);
+    $("pill-auto-status").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        handleToggleAutoSync();
+      }
     });
 
     $("btn-export-local").addEventListener("click", async () => {
@@ -732,50 +762,73 @@
   }
 
   // =========================================================================
-  // Bootstrap
+  // Bootstrap (Idempotent — khong bao gio gan trung event listener)
   // =========================================================================
-  async function initApp() {
+  function initUIOnce() {
+    if (uiInitialized) return;
+    uiInitialized = true;
     IObitUI.init();
     updateThemeButton();
     $("input-date").value = todayStr();
     $("bf-start").value = firstOfMonthStr();
     $("bf-end").value = todayStr();
     bindEvents();
+  }
 
-    if (hasApi()) {
-      try {
-        const boot = await window.pywebview.api.get_initial_state();
-        if (boot) {
-          applyConfigToUI(boot.config, boot.data_dir, boot.autostart);
-          renderBuildInfo(boot.build_info, boot.install_dir);
-          renderServiceAccountStatus(boot.service_account);
-          renderAutoSyncState(boot.auto_sync_running);
-          if (Array.isArray(boot.logs)) {
-            boot.logs.forEach((l) => appendLog(l.ts, l.msg, l.level));
-          }
+  async function bootstrapApiOnce() {
+    if (apiBootstrapped || !hasApi()) return;
+    apiBootstrapped = true;
+    if (apiWaitTimer) {
+      clearInterval(apiWaitTimer);
+      apiWaitTimer = null;
+    }
+    try {
+      const boot = await window.pywebview.api.get_initial_state();
+      if (boot) {
+        applyConfigToUI(boot.config, boot.data_dir, boot.autostart);
+        renderBuildInfo(boot.build_info, boot.install_dir);
+        renderServiceAccountStatus(boot.service_account);
+        renderAutoSyncState(boot.auto_sync_running);
+        if (Array.isArray(boot.logs)) {
+          boot.logs.forEach((l) => appendLog(l.ts, l.msg, l.level));
         }
-        // Kick off non-blocking initial data load + remote SA verify
-        window.pywebview.api.start_background_bootstrap();
-      } catch (err) {
-        appendLog("ERR", `Lỗi khởi tạo giao diện: ${err}`, "error");
       }
+      // Kick off non-blocking initial data load + remote SA verify
+      window.pywebview.api.start_background_bootstrap();
+    } catch (err) {
+      apiBootstrapped = false;
+      appendLog("ERR", `Lỗi khởi tạo giao diện: ${err}`, "error");
     }
   }
 
+  function initApp() {
+    initUIOnce();
+    bootstrapApiOnce();
+  }
+
   window.addEventListener("pywebviewready", initApp);
-  // Fallback when previewed outside pywebview
   window.addEventListener("DOMContentLoaded", () => {
-    setTimeout(() => {
-      if (!state.config || !Object.keys(state.config).length) {
-        if (!hasApi()) {
-          IObitUI.init();
-          updateThemeButton();
-          $("input-date").value = todayStr();
-          $("bf-start").value = firstOfMonthStr();
-          $("bf-end").value = todayStr();
-          bindEvents();
-        }
+    initUIOnce();
+    if (hasApi()) {
+      bootstrapApiOnce();
+      return;
+    }
+    // Phong truong hop pywebviewready no truoc khi app.js kip dang ky hoac no tre tren may cham
+    let attempts = 0;
+    apiWaitTimer = setInterval(() => {
+      attempts += 1;
+      if (hasApi()) {
+        bootstrapApiOnce();
+      } else if (attempts >= 20) {
+        clearInterval(apiWaitTimer);
+        apiWaitTimer = null;
       }
-    }, 350);
+    }, 250);
+  });
+  window.addEventListener("beforeunload", () => {
+    if (apiWaitTimer) {
+      clearInterval(apiWaitTimer);
+      apiWaitTimer = null;
+    }
   });
 })();

@@ -32,7 +32,7 @@
             <span class="tv-dot"></span>
             <span id="pill-sa-text">Đang kiểm tra khóa...</span>
           </span>
-          <span class="io-badge io-badge-blue" id="pill-auto-status" title="Trạng thái tự động đồng bộ theo giờ">
+          <span class="io-badge io-badge-blue tv-pill-clickable" id="pill-auto-status" role="button" tabindex="0" title="Bấm để Bật / Tắt chế độ tự động đồng bộ theo giờ">
             <span class="tv-dot"></span>
             <span id="pill-auto-text">Tự động: Tắt</span>
           </span>
@@ -553,6 +553,28 @@
       </div>
       <div class="io-settings-footer">
         <button class="io-btn io-btn-sm io-btn-primary" data-close-modal="modal-sa-guide">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================
+       MODAL 3: HỘP THOẠI XÁC NHẬN CHUNG (IObitUI.confirmDialog)
+       ================================================================== -->
+  <!-- @FIXED: Bo sung DOM #io-confirm-backdrop de IObitUI.confirmDialog hoat dong cho nut Cap Nhat Ngay & Xoa Khoa - Do not remove -->
+  <div class="io-modal-backdrop" id="io-confirm-backdrop" aria-hidden="true">
+    <div class="io-dialog" role="dialog" aria-modal="true">
+      <div class="io-dialog-header">
+        <span class="io-modal-title" data-dialog-title>Xác nhận thao tác</span>
+        <button class="io-win-btn io-win-btn-sm is-close" data-dialog-close aria-label="Đóng">✕</button>
+      </div>
+      <div class="io-dialog-body">
+        <div class="io-dialog-icon">!</div>
+        <p class="io-dialog-msg" data-dialog-msg>Bạn có chắc chắn muốn tiếp tục?</p>
+        <p class="io-dialog-sub" data-dialog-sub></p>
+        <div class="io-dialog-actions">
+          <button class="io-btn io-btn-md io-btn-secondary" data-dialog-cancel>Hủy bỏ</button>
+          <button class="io-btn io-btn-md io-btn-primary" data-dialog-ok>Đồng ý</button>
+        </div>
       </div>
     </div>
   </div>

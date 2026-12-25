@@ -29,6 +29,20 @@
   flex-wrap: wrap;
 }
 
+.tv-pill-clickable {
+  cursor: pointer;
+  user-select: none;
+  transition: filter 140ms ease, transform 120ms ease;
+}
+
+.tv-pill-clickable:hover {
+  filter: brightness(1.12);
+}
+
+.tv-pill-clickable:active {
+  transform: scale(0.97);
+}
+
 .tv-dot {
   width: 7px;
   height: 7px;

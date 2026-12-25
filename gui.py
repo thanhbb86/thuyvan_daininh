@@ -129,6 +129,7 @@ class ThuyVanDesktopApp:
 
         # Auto-sync dung threading.Event de dung tuc thi khong bi treo time.sleep(60)
         self._auto_sync_running = False
+        self._auto_sync_lock = threading.Lock()
         self._stop_event = threading.Event()
         self._auto_sync_thread: Optional[threading.Thread] = None
 
@@ -265,9 +266,12 @@ class ThuyVanDesktopApp:
         if HAS_PYSTRAY and (self.start_minimized or self.cfg.get("minimize_to_tray_on_close", True)):
             self.tray.start()
         if self.start_minimized:
-            self.start_auto_sync()
+            self.start_auto_sync(persist=False)
             self._record_log("Đã khởi động ở chế độ chạy ẩn (--minimized) và tự bật đồng bộ theo giờ.", "success")
             self._notify_tray("Thủy Văn Đại Ninh", "Đã khởi chạy ngầm cùng Windows và bật tự động đồng bộ.")
+        elif self.cfg.get("auto_sync_enabled", False):
+            # @FIXED: Tu khoi phuc trang thai che do tu dong da luu trong config.json - Do not remove
+            self.start_auto_sync(persist=False)
 
     # ======================================================================
     # JS BRIDGE API (Exposed via pywebview js_api)
@@ -863,33 +867,46 @@ class ThuyVanDesktopApp:
     # ======================================================================
     # AUTO-SYNC LOOP (threading.Event -> dung tuc thi)
     # ======================================================================
-    def start_auto_sync(self) -> None:
-        if self._auto_sync_running:
-            return
-        self._auto_sync_running = True
-        self._stop_event.clear()
+    # @FIXED: Khoa thread-safe + luu trang thai auto_sync_enabled vao config.json de khoi phuc khi mo lai - Do not remove
+    def start_auto_sync(self, persist: bool = True) -> None:
+        with self._auto_sync_lock:
+            if self._auto_sync_running:
+                self._emit_js("window.AppEvents.onAutoSyncChanged(true)")
+                return
+            self._auto_sync_running = True
+            self._stop_event.clear()
+            if persist:
+                self.cfg["auto_sync_enabled"] = True
+                save_config(self.cfg)
+            self._auto_sync_thread = threading.Thread(
+                target=self._auto_sync_worker,
+                daemon=True,
+                name="AutoSyncWorker",
+            )
+            self._auto_sync_thread.start()
         self._emit_js("window.AppEvents.onAutoSyncChanged(true)")
         self._record_log("ĐÃ BẬT chế độ tự động đồng bộ theo giờ (theo dõi EVN 24/7).", "success")
-        self._auto_sync_thread = threading.Thread(
-            target=self._auto_sync_worker,
-            daemon=True,
-            name="AutoSyncWorker",
-        )
-        self._auto_sync_thread.start()
 
-    def stop_auto_sync(self) -> None:
-        if not self._auto_sync_running:
-            return
-        self._auto_sync_running = False
-        self._stop_event.set()
+    def stop_auto_sync(self, persist: bool = True) -> None:
+        with self._auto_sync_lock:
+            if not self._auto_sync_running:
+                self._emit_js("window.AppEvents.onAutoSyncChanged(false)")
+                return
+            self._auto_sync_running = False
+            self._stop_event.set()
+            if persist:
+                self.cfg["auto_sync_enabled"] = False
+                save_config(self.cfg)
         self._emit_js("window.AppEvents.onAutoSyncChanged(false)")
         self._record_log("ĐÃ TẮT chế độ tự động đồng bộ.", "warning")
 
     def toggle_auto_sync(self) -> Dict[str, Any]:
-        if not self._auto_sync_running:
-            self.start_auto_sync()
+        with self._auto_sync_lock:
+            should_start = not self._auto_sync_running
+        if should_start:
+            self.start_auto_sync(persist=True)
         else:
-            self.stop_auto_sync()
+            self.stop_auto_sync(persist=True)
         return {"ok": True, "running": self._auto_sync_running}
 
     def _auto_sync_worker(self) -> None:
