@@ -10,10 +10,9 @@
     currentDate: "",
     currentRecords: [],
     activeSource: "EVN",
-    sourceRecords: { EVN: [], TTVN: [], TDVN: [] },
+    sourceRecords: { EVN: [], TDVN: [] },
     sourceStatus: {
       EVN: { status: "idle", message: "Chưa tải", count: 0 },
-      TTVN: { status: "idle", message: "Chưa tải", count: 0 },
       TDVN: { status: "idle", message: "Chưa tải", count: 0 },
     },
     logs: [],
@@ -98,7 +97,7 @@
   }
 
   // =========================================================================
-  // Rendering: 3-Source Status Badges + Active Source Table + KPI + Key Hours
+  // Rendering: 2-Source Status Badges + Active Source Table + KPI + Key Hours
   // =========================================================================
   function renderSourceStatus(statusObj) {
     if (!statusObj) return;
@@ -111,7 +110,6 @@
     };
     [
       ["EVN", "src-badge-evn", "src-badge-evn-text"],
-      ["TTVN", "src-badge-ttvn", "src-badge-ttvn-text"],
       ["TDVN", "src-badge-tdvn", "src-badge-tdvn-text"],
     ].forEach(([key, badgeId, textId]) => {
       const info = statusObj[key] || { status: "idle", message: "Chưa tải", count: 0 };
@@ -135,7 +133,7 @@
   }
 
   function setActiveSourceTab(src) {
-    if (!["EVN", "TTVN", "TDVN"].includes(src)) return;
+    if (!["EVN", "TDVN"].includes(src)) return;
     state.activeSource = src;
     document.querySelectorAll(".tv-src-btn[data-source-tab]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.sourceTab === src);
@@ -311,7 +309,7 @@
       $("kpi-progress-bar").style.width = `${Math.round((validCount / 24) * 100)}%`;
     }
 
-    // 3 Key Hours Preview on Archive tab (uu tien EVN -> TTVN -> TDVN)
+    // 3 Key Hours Preview on Archive tab (uu tien EVN -> TDVN)
     const indexRecs = (recs) => {
       const m = {};
       for (const r of recs || []) {
@@ -323,7 +321,6 @@
       return m;
     };
     const evnM = indexRecs(state.sourceRecords.EVN);
-    const ttvnM = indexRecs(state.sourceRecords.TTVN);
     const tdvnM = indexRecs(state.sourceRecords.TDVN);
 
     const pickSlot = (cands) => {
@@ -333,9 +330,9 @@
       return null;
     };
     const slots = [
-      ["kh-07", "07:00", pickSlot([[evnM["07:00"], "EVN"], [ttvnM["07:00"], "TTVN"], [tdvnM["07:00"], "TDVN"]])],
-      ["kh-16", "16:00", pickSlot([[evnM["16:00"], "EVN"], [ttvnM["16:00"], "TTVN"], [ttvnM["13:00"], "TTVN 13h"], [tdvnM["13:00"], "TDVN 13h"]])],
-      ["kh-24", "24:00", pickSlot([[evnM["24:00"], "EVN"], [ttvnM["24:00"], "TTVN"]])],
+      ["kh-07", "07:00", pickSlot([[evnM["07:00"], "EVN"], [tdvnM["07:00"], "TDVN"]])],
+      ["kh-16", "16:00", pickSlot([[evnM["16:00"], "EVN"], [tdvnM["13:00"], "TDVN 13h"]])],
+      ["kh-24", "24:00", pickSlot([[evnM["24:00"], "EVN"]])],
     ];
     slots.forEach(([elId, hh, hit]) => {
       const el = $(elId);
@@ -450,7 +447,6 @@
     $("cfg-url").value = cfg.spreadsheet_url || "";
     $("cfg-sheet-name").value = cfg.sheet_name || "daininh";
     $("cfg-archive-name").value = cfg.archive_sheet_name || "data_daininh";
-    if ($("cfg-ttvn-sheet")) $("cfg-ttvn-sheet").value = cfg.ttvn_sheet_name || "daininh_thoitietvn";
     if ($("cfg-tdvn-sheet")) $("cfg-tdvn-sheet").value = cfg.tdvn_sheet_name || "daininh_thuydienvn";
     if ($("sw-tdvn-enabled")) {
       const tdOn = cfg.tdvn_enabled !== false;
@@ -576,7 +572,6 @@
       if (payload.sources) {
         state.sourceRecords = {
           EVN: Array.isArray(payload.sources.EVN) ? payload.sources.EVN : [],
-          TTVN: Array.isArray(payload.sources.TTVN) ? payload.sources.TTVN : [],
           TDVN: Array.isArray(payload.sources.TDVN) ? payload.sources.TDVN : [],
         };
         state.currentRecords = state.sourceRecords.EVN;
@@ -862,7 +857,6 @@
         spreadsheet_url: $("cfg-url").value.trim(),
         sheet_name: $("cfg-sheet-name").value.trim() || "daininh",
         archive_sheet_name: $("cfg-archive-name").value.trim() || "data_daininh",
-        ttvn_sheet_name: ($("cfg-ttvn-sheet") ? $("cfg-ttvn-sheet").value.trim() : "") || "daininh_thoitietvn",
         tdvn_sheet_name: ($("cfg-tdvn-sheet") ? $("cfg-tdvn-sheet").value.trim() : "") || "daininh_thuydienvn",
         reservoir_id: parseInt(resId, 10) || 45,
         reservoir_name: resName || "Đại Ninh",

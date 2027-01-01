@@ -2,12 +2,12 @@
 
 ## 1. Tech Stack & Architecture
 - **Desktop Windows App (Python 3.12+):** `pywebview` (Edge WebView2) + IObit UI Kit v16 (`ui/`), `pystray`, `requests`, `openpyxl` + stdlib `csv` (0 `pandas`/`numpy`/`tkinter`), `gspread` + `google-auth` (Service Account).
-- **Single-Instance & Sync 3 nguồn:** `single_instance.py` (Windows Named Mutex + Loopback IPC `SHOW`/`QUIT`); `crawler.py` (EVN 10 cột) + `backup_sources.py` (`thoitietvn.app` JSON chống cache cũ & `thuydienvietnam.vn` 4 mốc thực 01/07/13/19); `gsheet_sync.py` đồng bộ 3 sheet nguồn (`daininh`, `daininh_thoitietvn`, `daininh_thuydienvn`) và tổng hợp vào `data_daininh` (`A:G` ưu tiên EVN → TTVN → TDVN, **không đụng cột H**, ghi chú nguồn vào **cột I**).
+- **Single-Instance & Sync 2 nguồn:** `single_instance.py` (Windows Named Mutex + Loopback IPC `SHOW`/`QUIT`); `crawler.py` (EVN 10 cột) + `backup_sources.py` (`thuydienvietnam.vn` 4 mốc thực 01/07/13/19 + `TdvnScheduleTracker` quét +15p & retry 15p/2h → 60p); `gsheet_sync.py` đồng bộ 2 sheet nguồn (`daininh` có bù TDVN `B:E` + cột `K = "Nguồn"`, `daininh_thuydienvn`) cùng ngày và tổng hợp vào `data_daininh` (`A:G` ưu tiên EVN → TDVN, **không đụng cột H**, ghi chú nguồn vào **cột I**).
 - **Packaging, Signing & Auto-Update:** PyInstaller (`build_exe.spec`, onedir 198 tệp) → ký số nội bộ SHA-256 + DigiCert RFC 3161 (`installer/sign_tool.ps1`, private key nằm trong Windows CNG `Cert:\CurrentUser\My`) → Inno Setup 6 (`installer/ThuyVanDaiNinh.iss`) → In-Place Auto-Updater (`updater.py`, helper `.bat` thuần qua `cmd.exe /c` + `robocopy`) hỗ trợ GitHub Releases (Public/Private Token), LAN và `.zip`.
 
 ## 2. Core Directory Map
 - `gui.py`, `app_paths.py`, `single_instance.py`, `tray_manager.py`, `windows_autostart.py`: Điều phối UI, Sandbox `%LOCALAPPDATA%\ThuyVanDaiNinh`, Tray, Autostart.
-- `crawler.py`, `backup_sources.py`, `gsheet_sync.py`, `google_auth_manager.py`, `sync_archive.py`: Thu thập 3 nguồn (EVN / TTVN / TDVN) & đồng bộ Google Sheets qua `service_account.json`.
+- `crawler.py`, `backup_sources.py`, `gsheet_sync.py`, `google_auth_manager.py`, `sync_archive.py`: Thu thập 2 nguồn (EVN / TDVN) & đồng bộ Google Sheets qua `service_account.json`.
 - `version.py`, `updater.py`, `release.ps1`: Quản lý phiên bản, tự cập nhật tại chỗ & phát hành GitHub Release (`thanhbb86/thuyvan_daininh`).
 - `ui/`: Frontend IObit (`index.html`, `app.css`, `app.js`, `assets/iobit/*`).
 - `installer/`: `build_installer.py`, `ThuyVanDaiNinh.iss`, `sign_tool.ps1`; `certs/`: `ThuyDienDaiNinh_Trust.cer`, `Cai_Chung_Chi_Noi_Bo.bat`.

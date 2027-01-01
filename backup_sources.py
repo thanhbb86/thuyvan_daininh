@@ -1,11 +1,9 @@
 """
 Module: backup_sources.py
-Hai nguon du lieu thuy van du phong doc lap cho Ho Thuy dien Dai Ninh:
-  1. ThoiTietVNCrawler: JSON API tu https://thoitietvn.app/api/thuy-dien
-     (du 10 cot giong EVN, loc chat timestamp 't' de tranh ghi de cache cu).
-  2. ThuyDienVNCrawler: CSDL Bo Cong Thuong https://thuydienvietnam.vn/jaxrs/
-     (doc lap hoan toan voi EVN, 4 moc thuc 01:00 / 07:00 / 13:00 / 19:00,
-     cac cot: Htl, Hdbt, Hc, Qve, Dung tich, Luong mua).
+Nguon du lieu thuy van du phong doc lap cho Ho Thuy dien Dai Ninh:
+  - ThuyDienVNCrawler: CSDL Bo Cong Thuong https://thuydienvietnam.vn/jaxrs/
+    (doc lap hoan toan voi EVN, 4 moc thuc 01:00 / 07:00 / 13:00 / 19:00,
+    cac cot: Htl, Hdbt, Hc, Qve, Dung tich, Luong mua).
 """
 
 from __future__ import annotations
@@ -15,7 +13,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
@@ -24,19 +22,6 @@ import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 DEFAULT_TDVN_UUID = "401a1c7d-54f7-4c18-a50f-8bd9439d0388"
-DEFAULT_TTVN_SLUG = "dai-ninh"
-
-# Anh xa reservoir_id EVN -> slug thoitietvn.app (fallback dai-ninh)
-EVN_ID_TO_TTVN_SLUG = {
-    45: "dai-ninh",
-    46: "don-duong",
-    47: "dong-nai-3",
-    72: "dong-nai-4",
-    59: "ham-thuan",
-    44: "tri-an",
-    2: "son-la",
-    3: "hoa-binh",
-}
 
 
 def _to_float(val: Any) -> Optional[float]:
@@ -46,15 +31,6 @@ def _to_float(val: Any) -> Optional[float]:
         return float(str(val).replace(",", "."))
     except (ValueError, TypeError):
         return None
-
-
-def _to_int(val: Any) -> int:
-    if val is None or val == "":
-        return 0
-    try:
-        return int(float(str(val).replace(",", ".")))
-    except (ValueError, TypeError):
-        return 0
 
 
 def _iso_to_dmy_hour(iso_str: str) -> Optional[Tuple[str, str]]:
@@ -79,159 +55,9 @@ def _extract_numeric_metric(row: Dict[str, Any], prefix: str) -> Optional[float]
     return None
 
 
-class ThoiTietVNCrawler:
-    """Nguon du phong 1: JSON API thoitietvn.app (du 10 cot, loc chat timestamp tranh cache cu)."""
-
-    DAILY_URL = "https://thoitietvn.app/api/thuy-dien"
-    HISTORY_URL = "https://thoitietvn.app/api/thuy-dien/lich-su"
-
-    HEADERS = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-        ),
-        "Accept": "application/json",
-    }
-
-    def __init__(self, reservoir_id: int = 45, slug: Optional[str] = None, timeout: int = 12):
-        self.reservoir_id = reservoir_id
-        self.slug = slug or EVN_ID_TO_TTVN_SLUG.get(reservoir_id, DEFAULT_TTVN_SLUG)
-        self.timeout = min(max(int(timeout), 3), 15)
-
-    @staticmethod
-    def _convert_point(pt: Dict[str, Any], gio_yeu_cau: str) -> Dict[str, Any]:
-        return {
-            "gio_yeu_cau": gio_yeu_cau,
-            "Htl": _to_float(pt.get("h")),
-            "Hdbt": _to_float(pt.get("hdbt")),
-            "Hc": _to_float(pt.get("hc")),
-            "Qve": _to_float(pt.get("qIn")),
-            "Qx": _to_float(pt.get("qOut")),
-            "Qxt": _to_float(pt.get("qSpill")),
-            "Qxm": _to_float(pt.get("qGen")),
-            "Ncxs": _to_int(pt.get("nDeep")),
-            "Ncxm": _to_int(pt.get("nSurface")),
-            "source": "TTVN",
-            "actual_t": str(pt.get("t") or ""),
-        }
-
-    def _fetch_json(self, url: str, params: Dict[str, Any]) -> Dict[str, Any]:
-        resp = requests.get(
-            url,
-            params=params,
-            headers=self.HEADERS,
-            timeout=self.timeout,
-        )
-        resp.raise_for_status()
-        return resp.json()
-
-    def crawl_date(self, date_str: str) -> Dict[str, Any]:
-        """
-        Lay du lieu ngay date_str ('DD/MM/YYYY') tu thoitietvn.app.
-        Chi chap nhan ban ghi co truong 't' khop dung ngay date_str (hoac 00:00 ngay D+1 -> 24:00).
-        Dong thoi tra ve moc 01:00 ngay D+1 (neu co) de phuc vu fallback 24:00 <- 01:00(D+1).
-        """
-        target_dt = datetime.strptime(date_str, "%d/%m/%Y")
-        next_dt = target_dt + timedelta(days=1)
-        next_date_str = next_dt.strftime("%d/%m/%Y")
-        iso_date = target_dt.strftime("%Y-%m-%d")
-
-        raw_points: List[Dict[str, Any]] = []
-        fetched_at_str = ""
-        latest_actual_t = ""
-        errors: List[str] = []
-
-        # 1. Lay danh sach lich su 7 ngay (chua nhieu moc hon)
-        try:
-            hist = self._fetch_json(self.HISTORY_URL, {"ho": self.slug, "kieu": "7d"})
-            for pt in hist.get("points") or []:
-                if isinstance(pt, dict) and pt.get("t"):
-                    raw_points.append(pt)
-        except Exception as e:
-            errors.append(f"lich-su: {e}")
-
-        # 2. Lay snapshot ngay yeu cau (co them fetchedAt de biet do tuoi cache)
-        try:
-            daily = self._fetch_json(self.DAILY_URL, {"ngay": iso_date})
-            fa = daily.get("fetchedAt")
-            if isinstance(fa, (int, float)) and fa > 0:
-                dt_fa = datetime.fromtimestamp(fa / 1000.0, tz=timezone(timedelta(hours=7)))
-                fetched_at_str = dt_fa.strftime("%d/%m/%Y %H:%M")
-            item = (daily.get("items") or {}).get(self.slug)
-            if isinstance(item, dict) and item.get("t"):
-                raw_points.append(item)
-        except Exception as e:
-            errors.append(f"ngay: {e}")
-
-        if not raw_points and errors:
-            return {
-                "ok": False,
-                "status": "err",
-                "source": "TTVN",
-                "date": date_str,
-                "records": [],
-                "next_day_01h": None,
-                "fetched_at": fetched_at_str,
-                "latest_time": "",
-                "message": f"Lỗi kết nối thoitietvn.app: {'; '.join(errors)}",
-            }
-
-        # Loc & gan dung gio (chong cache cu)
-        by_hour: Dict[int, Dict[str, Any]] = {}
-        next_day_01h: Optional[Dict[str, Any]] = None
-
-        for pt in raw_points:
-            t_raw = str(pt.get("t") or "")
-            if t_raw > latest_actual_t:
-                latest_actual_t = t_raw
-            parsed = _iso_to_dmy_hour(t_raw)
-            if not parsed:
-                continue
-            p_date, p_hour = parsed
-            h_num = int(p_hour.split(":")[0])
-
-            if p_date == date_str and 1 <= h_num <= 23:
-                by_hour[h_num] = self._convert_point(pt, f"{date_str} {h_num:02d}:00")
-            elif p_date == next_date_str and h_num == 0:
-                by_hour[24] = self._convert_point(pt, f"{date_str} 24:00")
-            elif p_date == next_date_str and h_num == 1:
-                next_day_01h = self._convert_point(pt, f"{next_date_str} 01:00")
-
-        records = [by_hour[h] for h in sorted(by_hour.keys())]
-        latest_disp = ""
-        if latest_actual_t:
-            p_latest = _iso_to_dmy_hour(latest_actual_t)
-            latest_disp = f"{p_latest[0]} {p_latest[1]}" if p_latest else latest_actual_t
-
-        if records:
-            return {
-                "ok": True,
-                "status": "ok",
-                "source": "TTVN",
-                "date": date_str,
-                "records": records,
-                "next_day_01h": next_day_01h,
-                "fetched_at": fetched_at_str,
-                "latest_time": latest_disp,
-                "message": f"TTVN: {len(records)} mốc ngày {date_str} (cache: {latest_disp or 'N/A'})",
-            }
-
-        return {
-            "ok": True,
-            "status": "warn",
-            "source": "TTVN",
-            "date": date_str,
-            "records": [],
-            "next_day_01h": next_day_01h,
-            "fetched_at": fetched_at_str,
-            "latest_time": latest_disp,
-            "message": f"TTVN chưa có số liệu ngày {date_str} (cache dừng ở {latest_disp or 'trống'})",
-        }
-
-
 class ThuyDienVNCrawler:
     """
-    Nguon du phong 2: CSDL Bo Cong Thuong (https://thuydienvietnam.vn).
+    Nguon du phong: CSDL Bo Cong Thuong (https://thuydienvietnam.vn).
     Doc lap hoan toan voi EVN, 4 moc thuc/ngay: 01:00, 07:00, 13:00, 19:00.
     """
 
@@ -564,3 +390,174 @@ class ThuyDienVNCrawler:
             "latest_time": latest_time,
             "message": msg,
         }
+
+
+class TdvnScheduleTracker:
+    """
+    Bo lap lich thong minh & cache trong ngay cho nguon thuydienvietnam.vn (TDVN):
+    - 4 moc thuc: 01:00, 07:00, 13:00, 19:00; bat dau quet moi moc sau +15 phut (01:15, 07:15, 13:15, 19:15).
+    - Chi goi API khi co it nhat 1 moc da den han ma chua co du lieu; ngung goi ngay khi du moc den han.
+    - Retry cap nhat muon: 15 phut/lan trong 2 gio dau (toi da 6 lan lien tiep), sau do giam xuong 60 phut/lan.
+    - Luu cache ban ghi trong ngay de dong bo bu sang sheet daininh & data_daininh khong can goi lai API.
+    """
+
+    SLOT_HOURS = (1, 7, 13, 19)
+    DUE_DELAY_MINUTES = 15
+    FAST_RETRY_SECONDS = 15 * 60
+    SLOW_RETRY_SECONDS = 60 * 60
+    FAST_WINDOW_SECONDS = 2 * 3600
+    MAX_FAST_ATTEMPTS = 6
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.current_date: str = ""
+        self.records_by_hour: Dict[str, Dict[str, Any]] = {}
+        self.slot_attempts: Dict[str, Dict[str, Any]] = {}
+        self.yesterday_24h_backfilled: bool = False
+
+    def reset(self, date_str: str = "") -> None:
+        with self._lock:
+            self._reset_unlocked(date_str)
+
+    def _reset_unlocked(self, date_str: str) -> None:
+        self.current_date = date_str
+        self.records_by_hour = {}
+        self.slot_attempts = {}
+        self.yesterday_24h_backfilled = False
+
+    def _ensure_date_unlocked(self, date_str: str) -> None:
+        if self.current_date != date_str:
+            self._reset_unlocked(date_str)
+
+    @classmethod
+    def due_slots(cls, now: datetime) -> List[str]:
+        res: List[str] = []
+        for h in cls.SLOT_HOURS:
+            due_dt = now.replace(hour=h, minute=cls.DUE_DELAY_MINUTES, second=0, microsecond=0)
+            if now >= due_dt:
+                res.append(f"{h:02d}:00")
+        return res
+
+    def missing_due_slots(self, now: datetime) -> List[str]:
+        d_str = now.strftime("%d/%m/%Y")
+        with self._lock:
+            self._ensure_date_unlocked(d_str)
+            return [s for s in self.due_slots(now) if s not in self.records_by_hour]
+
+    def should_fetch(self, now: datetime) -> Tuple[bool, List[str], str]:
+        """Tra ve (nen_goi, danh_sach_moc_thieu, ly_do)."""
+        d_str = now.strftime("%d/%m/%Y")
+        now_ts = now.timestamp()
+        with self._lock:
+            self._ensure_date_unlocked(d_str)
+            due = self.due_slots(now)
+            if not due:
+                return False, [], "Chưa đến khung giờ quét TDVN (01:15 / 07:15 / 13:15 / 19:15)"
+
+            missing = [s for s in due if s not in self.records_by_hour]
+            if not missing:
+                return False, [], f"Đã đủ các mốc TDVN đến hạn ({', '.join(due)})"
+
+            ready_slots: List[str] = []
+            reasons: List[str] = []
+            for slot in missing:
+                info = self.slot_attempts.get(slot)
+                if info is None:
+                    ready_slots.append(slot)
+                    reasons.append(f"{slot}(lần đầu)")
+                    continue
+
+                elapsed = now_ts - float(info["last_try_ts"])
+                in_fast_phase = (
+                    (now_ts - float(info["first_try_ts"])) < self.FAST_WINDOW_SECONDS
+                    and int(info["fast_attempts"]) < self.MAX_FAST_ATTEMPTS
+                )
+                req_wait = self.FAST_RETRY_SECONDS if in_fast_phase else self.SLOW_RETRY_SECONDS
+                if elapsed >= req_wait:
+                    ready_slots.append(slot)
+                    mode_lbl = "15p" if in_fast_phase else "60p"
+                    reasons.append(f"{slot}(retry {mode_lbl} #{int(info['attempts']) + 1})")
+
+            if ready_slots:
+                return True, missing, f"Cần quét TDVN: {', '.join(reasons)}"
+
+            return False, missing, f"Đang chờ nhịp retry TDVN cho mốc {', '.join(missing)}"
+
+    def record_fetch_result(
+        self,
+        now: datetime,
+        records: Optional[List[Dict[str, Any]]],
+        date_str: Optional[str] = None,
+        count_attempt: bool = True,
+    ) -> None:
+        """Cap nhat cache ban ghi ngay hien tai va bo dem retry cho cac moc con thieu."""
+        today_str = now.strftime("%d/%m/%Y")
+        target_date = date_str or today_str
+        if target_date != today_str:
+            # Khong ghi de cache hom nay khi nguoi dung xem ngay qua khu
+            return
+
+        now_ts = now.timestamp()
+        with self._lock:
+            self._ensure_date_unlocked(today_str)
+            for rec in records or []:
+                if not rec:
+                    continue
+                if rec.get("Htl") is None and rec.get("Qve") is None:
+                    continue
+                gio = str(rec.get("gio_yeu_cau") or "").strip()
+                parts = gio.split()
+                if len(parts) == 2 and parts[0] == today_str and parts[1] in ("01:00", "07:00", "13:00", "19:00"):
+                    self.records_by_hour[parts[1]] = rec
+                    self.slot_attempts.pop(parts[1], None)
+
+            if not count_attempt:
+                return
+
+            for slot in self.due_slots(now):
+                if slot in self.records_by_hour:
+                    self.slot_attempts.pop(slot, None)
+                    continue
+                info = self.slot_attempts.get(slot)
+                if info is None:
+                    self.slot_attempts[slot] = {
+                        "first_try_ts": now_ts,
+                        "last_try_ts": now_ts,
+                        "attempts": 1,
+                        "fast_attempts": 1,
+                    }
+                else:
+                    in_fast_phase = (
+                        (now_ts - float(info["first_try_ts"])) < self.FAST_WINDOW_SECONDS
+                        and int(info["fast_attempts"]) < self.MAX_FAST_ATTEMPTS
+                    )
+                    info["last_try_ts"] = now_ts
+                    info["attempts"] = int(info["attempts"]) + 1
+                    if in_fast_phase:
+                        info["fast_attempts"] = int(info["fast_attempts"]) + 1
+
+    def get_cached_records(self, date_str: str) -> List[Dict[str, Any]]:
+        with self._lock:
+            if self.current_date != date_str:
+                return []
+            return [
+                self.records_by_hour[f"{h:02d}:00"]
+                for h in self.SLOT_HOURS
+                if f"{h:02d}:00" in self.records_by_hour
+            ]
+
+    def get_hour_record(self, date_str: str, hh: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            if self.current_date != date_str:
+                return None
+            return self.records_by_hour.get(hh)
+
+    def mark_yesterday_24h_backfilled(self, date_str: str, done: bool = True) -> None:
+        with self._lock:
+            self._ensure_date_unlocked(date_str)
+            self.yesterday_24h_backfilled = done
+
+    def is_yesterday_24h_backfilled(self, date_str: str) -> bool:
+        with self._lock:
+            self._ensure_date_unlocked(date_str)
+            return self.yesterday_24h_backfilled

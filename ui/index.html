@@ -148,22 +148,18 @@
               </div>
             </div>
 
-            <!-- 3-Source Status Strip & Table Switcher -->
+            <!-- 2-Source Status Strip & Table Switcher -->
             <div class="tv-source-bar">
               <div class="tv-source-badges">
                 <span class="io-badge io-badge-blue tv-src-badge" id="src-badge-evn" title="Nguồn chính EVN">
                   <span class="tv-dot"></span><span id="src-badge-evn-text">EVN: --</span>
                 </span>
-                <span class="io-badge io-badge-blue tv-src-badge" id="src-badge-ttvn" title="Nguồn dự phòng 1: thoitietvn.app">
-                  <span class="tv-dot"></span><span id="src-badge-ttvn-text">TTVN: --</span>
-                </span>
-                <span class="io-badge io-badge-blue tv-src-badge" id="src-badge-tdvn" title="Nguồn dự phòng 2: thuydienvietnam.vn (Bộ Công Thương)">
+                <span class="io-badge io-badge-blue tv-src-badge" id="src-badge-tdvn" title="Nguồn dự phòng: thuydienvietnam.vn (Bộ Công Thương)">
                   <span class="tv-dot"></span><span id="src-badge-tdvn-text">TDVN: --</span>
                 </span>
               </div>
               <div class="tv-source-switcher" role="tablist" aria-label="Chọn nguồn dữ liệu xem bảng">
                 <button class="tv-src-btn is-active" data-source-tab="EVN" title="Xem số liệu EVN (sheet daininh)">EVN</button>
-                <button class="tv-src-btn" data-source-tab="TTVN" title="Xem số liệu thoitietvn.app (sheet daininh_thoitietvn)">TTVN</button>
                 <button class="tv-src-btn" data-source-tab="TDVN" title="Xem số liệu thuydienvietnam.vn (sheet daininh_thuydienvn)">TDVN</button>
               </div>
             </div>
@@ -399,12 +395,8 @@
                     <label for="cfg-archive-name">Tên Sheet lưu trữ năm (07h, 16h, 24h)</label>
                     <input type="text" id="cfg-archive-name" class="io-input" placeholder="data_daininh">
                   </div>
-                  <div class="tv-field">
-                    <label for="cfg-ttvn-sheet">Tên Sheet dự phòng 1 (thoitietvn.app)</label>
-                    <input type="text" id="cfg-ttvn-sheet" class="io-input" placeholder="daininh_thoitietvn">
-                  </div>
-                  <div class="tv-field">
-                    <label for="cfg-tdvn-sheet">Tên Sheet dự phòng 2 (thuydienvietnam.vn)</label>
+                  <div class="tv-field tv-span-2">
+                    <label for="cfg-tdvn-sheet">Tên Sheet dự phòng (thuydienvietnam.vn)</label>
                     <input type="text" id="cfg-tdvn-sheet" class="io-input" placeholder="daininh_thuydienvn">
                   </div>
                   <div class="tv-field tv-span-2">
@@ -429,7 +421,7 @@
                   <div class="tv-sa-header-left">
                     <div class="tv-sa-badge-icon tv-tdvn-icon">TD</div>
                     <div>
-                      <h2 class="tv-panel-title">Nguồn Dự Phòng 2 — thuydienvietnam.vn (Bộ Công Thương)</h2>
+                      <h2 class="tv-panel-title">Nguồn Dự Phòng — thuydienvietnam.vn (Bộ Công Thương)</h2>
                       <p class="tv-panel-desc">Độc lập hoàn toàn với EVN (4 mốc thực 01h/07h/13h/19h). Tài khoản lưu cục bộ tại AppData trên máy này, không đưa vào mã nguồn.</p>
                     </div>
                   </div>

@@ -600,7 +600,7 @@
 .tv-upd-status-text.is-warn { color: var(--io-warning); }
 .tv-upd-status-text.is-err { color: var(--io-danger); }
 
-/* 3-Source Status Strip & Switcher */
+/* 2-Source Status Strip & Switcher */
 .tv-source-bar {
   display: flex;
   align-items: center;

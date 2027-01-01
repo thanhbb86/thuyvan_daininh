@@ -59,7 +59,7 @@ from typing import Any, Dict, List, Optional
 import webview
 
 from app_paths import get_data_dir, get_install_dir, get_output_dir, get_resource_dir
-from backup_sources import DEFAULT_TDVN_UUID, ThoiTietVNCrawler, ThuyDienVNCrawler
+from backup_sources import DEFAULT_TDVN_UUID, TdvnScheduleTracker, ThuyDienVNCrawler
 from crawler import DaiNinhCrawler
 from google_auth_manager import GoogleAuthManager
 from gsheet_sync import GoogleSheetSync, load_config, save_config
@@ -121,14 +121,13 @@ class ThuyVanDesktopApp:
             reservoir_id=int(self.cfg.get("reservoir_id", 45)),
             reservoir_name=str(self.cfg.get("reservoir_name", "Đại Ninh")),
         )
-        self.ttvn_crawler = ThoiTietVNCrawler(
-            reservoir_id=int(self.cfg.get("reservoir_id", 45)),
-        )
         self.tdvn_crawler = ThuyDienVNCrawler(
             hc_uuid=str(self.cfg.get("tdvn_uuid", DEFAULT_TDVN_UUID)),
             username=str(self.cfg.get("tdvn_username", "")),
             password=str(self.cfg.get("tdvn_password", "")),
         )
+        self.tdvn_schedule = TdvnScheduleTracker()
+        self._evn_day_cache: Dict[str, List[Dict]] = {}
 
         self._window: Optional[webview.Window] = None
         self._instance_guard: Optional[SingleInstanceGuard] = None
@@ -137,10 +136,9 @@ class ThuyVanDesktopApp:
         self._logs: List[Dict[str, str]] = []
         self._latest_records: List[Dict] = []
         self._latest_date_str: str = datetime.now().strftime("%d/%m/%Y")
-        self._source_records: Dict[str, List[Dict]] = {"EVN": [], "TTVN": [], "TDVN": []}
+        self._source_records: Dict[str, List[Dict]] = {"EVN": [], "TDVN": []}
         self._source_status: Dict[str, Dict[str, Any]] = {
             "EVN": {"status": "idle", "message": "Chưa tải", "count": 0},
-            "TTVN": {"status": "idle", "message": "Chưa tải", "count": 0},
             "TDVN": {"status": "idle", "message": "Chưa tải", "count": 0},
         }
 
@@ -214,7 +212,6 @@ class ThuyVanDesktopApp:
             spreadsheet_id=self.cfg.get("spreadsheet_id"),
             sheet_name=self.cfg.get("sheet_name", "daininh"),
             archive_sheet_name=self.cfg.get("archive_sheet_name", "data_daininh"),
-            ttvn_sheet_name=self.cfg.get("ttvn_sheet_name", "daininh_thoitietvn"),
             tdvn_sheet_name=self.cfg.get("tdvn_sheet_name", "daininh_thuydienvn"),
         )
 
@@ -222,21 +219,48 @@ class ThuyVanDesktopApp:
         res_id = int(self.cfg.get("reservoir_id", 45))
         res_name = str(self.cfg.get("reservoir_name", "Đại Ninh"))
         self.crawler = DaiNinhCrawler(reservoir_id=res_id, reservoir_name=res_name)
-        self.ttvn_crawler = ThoiTietVNCrawler(reservoir_id=res_id)
         self.tdvn_crawler = ThuyDienVNCrawler(
             hc_uuid=str(self.cfg.get("tdvn_uuid", DEFAULT_TDVN_UUID)),
             username=str(self.cfg.get("tdvn_username", "")),
             password=str(self.cfg.get("tdvn_password", "")),
         )
+        self.tdvn_schedule = TdvnScheduleTracker()
+        self._evn_day_cache: Dict[str, List[Dict]] = {}
 
-    def _crawl_all_sources(self, date_str: str, emit_ui: bool = True) -> Dict[str, Any]:
-        """Chay song song 3 luong EVN, thoitietvn.app (TTVN), thuydienvietnam.vn (TDVN)."""
+    def _crawl_all_sources(
+        self,
+        date_str: str,
+        emit_ui: bool = True,
+        run_evn: bool = True,
+        run_tdvn: bool = True,
+        include_next_day_01h: bool = True,
+    ) -> Dict[str, Any]:
+        """Chay song song 2 luong EVN va thuydienvietnam.vn (TDVN); ho tro bo qua nguon dung cache khi auto_sync."""
+        today_str = datetime.now().strftime("%d/%m/%Y")
+
         def _run_evn():
+            if not run_evn:
+                cached_evn = list(self._evn_day_cache.get(date_str) or [])
+                latest = cached_evn[-1].get("gio_yeu_cau", "") if cached_evn else ""
+                prev_st = self._source_status.get("EVN", {}) if self._latest_date_str == date_str else {}
+                return {
+                    "ok": bool(cached_evn) or prev_st.get("status") != "err",
+                    "status": "ok" if cached_evn else prev_st.get("status", "warn"),
+                    "records": cached_evn,
+                    "latest_time": latest,
+                    "message": prev_st.get("message") or (
+                        f"EVN (cache): {len(cached_evn)} mốc ngày {date_str}"
+                        if cached_evn
+                        else f"EVN chưa có số liệu ngày {date_str}"
+                    ),
+                }
             try:
                 recs = self.crawler.crawl_date(date_str)
                 valid = [r for r in recs if r.get("Htl") is not None or r.get("Qve") is not None]
                 errs = [r.get("error") for r in recs if r.get("error")]
                 if valid:
+                    if date_str == today_str:
+                        self._evn_day_cache = {date_str: valid}
                     latest = valid[-1].get("gio_yeu_cau", "")
                     return {
                         "ok": True,
@@ -253,6 +277,8 @@ class ThuyVanDesktopApp:
                         "latest_time": "",
                         "message": f"EVN lỗi kết nối: {errs[0]}",
                     }
+                if date_str == today_str and date_str not in self._evn_day_cache:
+                    self._evn_day_cache = {date_str: []}
                 return {
                     "ok": True,
                     "status": "warn",
@@ -267,19 +293,6 @@ class ThuyVanDesktopApp:
                     "records": [],
                     "latest_time": "",
                     "message": f"EVN lỗi: {ex}",
-                }
-
-        def _run_ttvn():
-            try:
-                return self.ttvn_crawler.crawl_date(date_str)
-            except Exception as ex:
-                return {
-                    "ok": False,
-                    "status": "err",
-                    "records": [],
-                    "next_day_01h": None,
-                    "latest_time": "",
-                    "message": f"TTVN lỗi: {ex}",
                 }
 
         def _run_tdvn():
@@ -301,9 +314,39 @@ class ThuyVanDesktopApp:
                     "latest_time": "",
                     "message": "TDVN chưa cấu hình tài khoản",
                 }
+            if not run_tdvn:
+                cached_tdvn = self.tdvn_schedule.get_cached_records(date_str)
+                latest = cached_tdvn[-1].get("gio_yeu_cau", "") if cached_tdvn else ""
+                return {
+                    "ok": True,
+                    "status": "ok" if cached_tdvn else "warn",
+                    "records": cached_tdvn,
+                    "next_day_01h": None,
+                    "latest_time": latest,
+                    "message": (
+                        f"TDVN (cache): {len(cached_tdvn)}/4 mốc ngày {date_str} (mới nhất: {latest})"
+                        if cached_tdvn
+                        else f"TDVN: chờ tới khung giờ quét ngày {date_str}"
+                    ),
+                }
             try:
-                return self.tdvn_crawler.crawl_date(date_str, include_next_day_01h=True)
+                res = self.tdvn_crawler.crawl_date(date_str, include_next_day_01h=include_next_day_01h)
+                if date_str == today_str:
+                    self.tdvn_schedule.record_fetch_result(
+                        datetime.now(),
+                        res.get("records") or [],
+                        date_str=date_str,
+                        count_attempt=True,
+                    )
+                return res
             except Exception as ex:
+                if date_str == today_str:
+                    self.tdvn_schedule.record_fetch_result(
+                        datetime.now(),
+                        [],
+                        date_str=date_str,
+                        count_attempt=True,
+                    )
                 return {
                     "ok": False,
                     "status": "err",
@@ -313,16 +356,13 @@ class ThuyVanDesktopApp:
                     "message": f"TDVN lỗi: {ex}",
                 }
 
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             f_evn = pool.submit(_run_evn)
-            f_ttvn = pool.submit(_run_ttvn)
             f_tdvn = pool.submit(_run_tdvn)
             res_evn = f_evn.result()
-            res_ttvn = f_ttvn.result()
             res_tdvn = f_tdvn.result()
 
         evn_recs = res_evn.get("records") or []
-        ttvn_recs = res_ttvn.get("records") or []
         tdvn_recs = res_tdvn.get("records") or []
 
         if emit_ui:
@@ -330,7 +370,6 @@ class ThuyVanDesktopApp:
             self._latest_records = evn_recs
             self._source_records = {
                 "EVN": evn_recs,
-                "TTVN": ttvn_recs,
                 "TDVN": tdvn_recs,
             }
             self._source_status = {
@@ -339,12 +378,6 @@ class ThuyVanDesktopApp:
                     "message": res_evn.get("message", ""),
                     "count": len(evn_recs),
                     "latest_time": res_evn.get("latest_time", ""),
-                },
-                "TTVN": {
-                    "status": res_ttvn.get("status", "err"),
-                    "message": res_ttvn.get("message", ""),
-                    "count": len(ttvn_recs),
-                    "latest_time": res_ttvn.get("latest_time", ""),
                 },
                 "TDVN": {
                     "status": res_tdvn.get("status", "err"),
@@ -364,30 +397,32 @@ class ThuyVanDesktopApp:
         return {
             "date": date_str,
             "EVN": res_evn,
-            "TTVN": res_ttvn,
             "TDVN": res_tdvn,
         }
 
     def _sync_all_sources_to_sheets(self, gsync: GoogleSheetSync, date_str: str, multi_res: Dict[str, Any]) -> Dict[str, Any]:
-        """Cap nhat ca 3 sheet nguon (daininh, daininh_thoitietvn, daininh_thuydienvn) roi tong hop vao data_daininh."""
+        """
+        Cap nhat 2 sheet nguon (daininh co bu TDVN + cot K = 'Nguon', daininh_thuydienvn)
+        cung ngay date_str (chong lech ngay), roi tong hop vao data_daininh.
+        """
         evn_recs = multi_res["EVN"].get("records") or []
-        ttvn_recs = multi_res["TTVN"].get("records") or []
-        ttvn_next = multi_res["TTVN"].get("next_day_01h")
         tdvn_recs = multi_res["TDVN"].get("records") or []
         tdvn_next = multi_res["TDVN"].get("next_day_01h")
 
-        evn_cnt = 0
-        ttvn_cnt = 0
+        # Luon dung lai cache TDVN trong ngay neu nguon TDVN chua duoc goi lai o chu ky nay
+        if not tdvn_recs and self.cfg.get("tdvn_enabled", True):
+            tdvn_recs = self.tdvn_schedule.get_cached_records(date_str)
+
+        daily_res = gsync.sync_daily_with_fallback(
+            evn_records=evn_recs,
+            tdvn_records=tdvn_recs,
+            tdvn_next_01h=tdvn_next,
+            date_str=date_str,
+        )
+        evn_cnt = int(daily_res.get("evn_rows", 0))
+        daininh_tdvn_cnt = int(daily_res.get("tdvn_rows", 0))
+
         tdvn_cnt = 0
-
-        if evn_recs:
-            evn_cnt = gsync.sync_records(evn_recs, date_str, sync_archive=False)
-
-        try:
-            ttvn_cnt = gsync.sync_thoitietvn_records(ttvn_recs, date_str)
-        except Exception as ex:
-            self._record_log(f"Cảnh báo ghi sheet '{self.cfg.get('ttvn_sheet_name', 'daininh_thoitietvn')}': {ex}", "warning")
-
         if self.cfg.get("tdvn_enabled", True) and self.tdvn_crawler.is_configured():
             try:
                 tdvn_cnt = gsync.sync_thuydienvn_records(tdvn_recs, date_str)
@@ -397,14 +432,12 @@ class ThuyVanDesktopApp:
         arc_res = gsync.merge_and_sync_archive(
             date_str=date_str,
             evn_records=evn_recs,
-            ttvn_records=ttvn_recs,
-            ttvn_next_01h=ttvn_next,
             tdvn_records=tdvn_recs,
             tdvn_next_01h=tdvn_next,
         )
         return {
             "evn_cnt": evn_cnt,
-            "ttvn_cnt": ttvn_cnt,
+            "daininh_tdvn_cnt": daininh_tdvn_cnt,
             "tdvn_cnt": tdvn_cnt,
             "archive_cells": arc_res.get("updated_cells", 0),
             "archive_note": arc_res.get("note", ""),
@@ -524,32 +557,28 @@ class ThuyVanDesktopApp:
                 else:
                     self._record_log(f"Cảnh báo Service Account: {st_remote.get('error')}", "warning")
 
-            # 2. Cao song song 3 nguon ngay hom nay hien thi len bang
-            self._record_log(f"Đang tải số liệu 3 nguồn (EVN / TTVN / TDVN) ngày {d_str}...", "info")
+            # 2. Cao song song 2 nguon ngay hom nay hien thi len bang
+            self._record_log(f"Đang tải số liệu 2 nguồn (EVN / TDVN) ngày {d_str}...", "info")
             try:
                 multi = self._crawl_all_sources(d_str)
                 self._record_log(
-                    f"Kết quả tải: {multi['EVN'].get('message')} | {multi['TTVN'].get('message')} | {multi['TDVN'].get('message')}",
+                    f"Kết quả tải: {multi['EVN'].get('message')} | {multi['TDVN'].get('message')}",
                     "info",
                 )
-                has_any = bool(
-                    (multi["EVN"].get("records") or [])
-                    or (multi["TTVN"].get("records") or [])
-                    or (multi["TDVN"].get("records") or [])
-                )
-                if has_any and self.auth_mgr.has_service_account():
+                if self.auth_mgr.has_service_account():
                     try:
                         gsync = self._make_gsync()
                         sres = self._sync_all_sources_to_sheets(gsync, d_str, multi)
                         note = f" [{sres['archive_note']}]" if sres.get("archive_note") else ""
+                        bu_txt = f" (+{sres['daininh_tdvn_cnt']} bù TDVN)" if sres.get("daininh_tdvn_cnt") else ""
                         self._record_log(
-                            f"Tự đồng bộ khởi động ngày {d_str}: EVN={sres['evn_cnt']}, TTVN={sres['ttvn_cnt']}, TDVN={sres['tdvn_cnt']}, Lưu trữ={sres['archive_cells']} ô{note}.",
+                            f"Tự đồng bộ khởi động ngày {d_str}: daininh={sres['evn_cnt']} EVN{bu_txt}, TDVN={sres['tdvn_cnt']}, Lưu trữ={sres['archive_cells']} ô{note}.",
                             "success",
                         )
                     except Exception as e:
                         self._record_log(f"Chưa thể đồng bộ khởi động lên Google Sheet: {e}", "warning")
             except Exception as e:
-                self._record_log(f"Lỗi tải số liệu 3 nguồn ban đầu: {e}", "error")
+                self._record_log(f"Lỗi tải số liệu 2 nguồn ban đầu: {e}", "error")
 
             # 3. Tu dong kiem tra cap nhat ngam (neu da cau hinh update_source)
             upd_src = (self.cfg.get("update_source") or "").strip()
@@ -604,7 +633,6 @@ class ThuyVanDesktopApp:
             url = str(payload.get("spreadsheet_url", "")).strip()
             sheet_name = str(payload.get("sheet_name", "daininh")).strip() or "daininh"
             archive_name = str(payload.get("archive_sheet_name", "data_daininh")).strip() or "data_daininh"
-            ttvn_sheet_name = str(payload.get("ttvn_sheet_name", self.cfg.get("ttvn_sheet_name", "daininh_thoitietvn"))).strip() or "daininh_thoitietvn"
             tdvn_sheet_name = str(payload.get("tdvn_sheet_name", self.cfg.get("tdvn_sheet_name", "daininh_thuydienvn"))).strip() or "daininh_thuydienvn"
             res_id = int(payload.get("reservoir_id", 45))
             res_name = str(payload.get("reservoir_name", "Đại Ninh")).strip() or "Đại Ninh"
@@ -618,7 +646,6 @@ class ThuyVanDesktopApp:
             self.cfg["spreadsheet_id"] = sp_id
             self.cfg["sheet_name"] = sheet_name
             self.cfg["archive_sheet_name"] = archive_name
-            self.cfg["ttvn_sheet_name"] = ttvn_sheet_name
             self.cfg["tdvn_sheet_name"] = tdvn_sheet_name
             self.cfg["reservoir_id"] = res_id
             self.cfg["reservoir_name"] = res_name
@@ -626,7 +653,7 @@ class ThuyVanDesktopApp:
 
             self._rebuild_crawlers()
             self._record_log(
-                f"Đã lưu cấu hình: Hồ={res_name} (ID:{res_id}), Sheet={sheet_name}, TTVN={ttvn_sheet_name}, TDVN={tdvn_sheet_name}, Lưu trữ={archive_name}.",
+                f"Đã lưu cấu hình: Hồ={res_name} (ID:{res_id}), Sheet={sheet_name}, TDVN={tdvn_sheet_name}, Lưu trữ={archive_name}.",
                 "success",
             )
             return {"ok": True, "config": self.cfg}
@@ -645,6 +672,7 @@ class ThuyVanDesktopApp:
                 self.cfg["tdvn_sheet_name"] = str(payload.get("tdvn_sheet_name")).strip() or "daininh_thuydienvn"
             save_config(self.cfg)
             self._rebuild_crawlers()
+            self.tdvn_schedule.reset()
             state_txt = "BẬT" if self.cfg["tdvn_enabled"] else "TẮT"
             self._record_log(
                 f"Đã lưu cấu hình nguồn dự phòng thuydienvietnam.vn ({state_txt}, user='{self.cfg['tdvn_username'] or 'trống'}').",
@@ -929,17 +957,17 @@ class ThuyVanDesktopApp:
             self._set_busy(True)
             try:
                 self._latest_date_str = d_str
-                self._record_log(f"Đang cào song song 3 nguồn (EVN / TTVN / TDVN) cho ngày {d_str}...", "info")
+                self._record_log(f"Đang cào song song 2 nguồn (EVN / TDVN) cho ngày {d_str}...", "info")
                 t0 = time.time()
                 multi = self._crawl_all_sources(d_str)
                 evn_data = multi["EVN"].get("records") or []
                 self._record_log(
-                    f"Hoàn tất cào 3 nguồn trong {time.time() - t0:.2f}s — {multi['EVN'].get('message')} | {multi['TTVN'].get('message')} | {multi['TDVN'].get('message')}",
+                    f"Hoàn tất cào 2 nguồn trong {time.time() - t0:.2f}s — {multi['EVN'].get('message')} | {multi['TDVN'].get('message')}",
                     "info",
                 )
 
-                # Xuat Excel & CSV cuc bo (uu tien EVN, fallback TTVN/TDVN neu EVN trong)
-                export_data = evn_data or (multi["TTVN"].get("records") or []) or (multi["TDVN"].get("records") or [])
+                # Xuat Excel & CSV cuc bo (uu tien EVN, fallback TDVN neu EVN trong)
+                export_data = evn_data or (multi["TDVN"].get("records") or [])
                 if export_data:
                     try:
                         out_dir = get_output_dir(self.cfg.get("output_dir", "output"))
@@ -955,13 +983,14 @@ class ThuyVanDesktopApp:
                     except Exception as ex_io:
                         self._record_log(f"Cảnh báo xuất file cục bộ: {ex_io}", "warning")
 
-                self._record_log("Đang đồng bộ 3 sheet nguồn & tổng hợp sang data_daininh...", "info")
+                self._record_log("Đang đồng bộ 2 sheet nguồn & tổng hợp sang data_daininh...", "info")
                 gsync = self._make_gsync()
                 sres = self._sync_all_sources_to_sheets(gsync, d_str, multi)
                 note = f" | Cột I: {sres['archive_note']}" if sres.get("archive_note") else ""
+                bu_txt = f" (+{sres['daininh_tdvn_cnt']} bù TDVN)" if sres.get("daininh_tdvn_cnt") else ""
                 msg = (
-                    f"Đồng bộ ngày {d_str} xong — EVN: {sres['evn_cnt']}, "
-                    f"TTVN: {sres['ttvn_cnt']}, TDVN: {sres['tdvn_cnt']}, "
+                    f"Đồng bộ ngày {d_str} xong — daininh: {sres['evn_cnt']} EVN{bu_txt}, "
+                    f"TDVN: {sres['tdvn_cnt']}, "
                     f"Lưu trữ: {sres['archive_cells']} ô{note}"
                 )
                 self._record_log(msg, "success")
@@ -987,7 +1016,7 @@ class ThuyVanDesktopApp:
         def worker():
             self._set_busy(True)
             try:
-                self._record_log(f"Đang cập nhật mới nhất từ 3 nguồn (EVN / TTVN / TDVN) cho ngày {d_str}...", "info")
+                self._record_log(f"Đang cập nhật mới nhất từ 2 nguồn (EVN / TDVN) cho ngày {d_str}...", "info")
                 multi = self._crawl_all_sources(d_str)
                 gsync = self._make_gsync()
                 sres = self._sync_all_sources_to_sheets(gsync, d_str, multi)
@@ -999,13 +1028,13 @@ class ThuyVanDesktopApp:
                     msg = (
                         f"Đã cập nhật {latest_item.get('gio_yeu_cau')} "
                         f"(Htl={latest_item.get('Htl')}m, Qve={latest_item.get('Qve')} m³/s) — "
-                        f"EVN:{sres['evn_cnt']} | TTVN:{sres['ttvn_cnt']} | TDVN:{sres['tdvn_cnt']}"
+                        f"EVN:{sres['evn_cnt']} | TDVN:{sres['tdvn_cnt']}"
                     )
                     self._record_log(msg, "success")
                     self._toast(msg, "success")
                     self._notify_tray("Thủy Văn Đại Ninh", msg)
                 else:
-                    msg = f"Chưa có dữ liệu mới cho ngày {d_str} ở cả 3 nguồn."
+                    msg = f"Chưa có dữ liệu mới cho ngày {d_str} ở cả 2 nguồn."
                     self._record_log(msg, "warning")
                     self._toast(msg, "warning")
             except Exception as e:
@@ -1064,7 +1093,7 @@ class ThuyVanDesktopApp:
             self._set_busy(True)
             try:
                 arc_name = self.cfg.get("archive_sheet_name", "data_daininh")
-                self._record_log(f"Đang đồng bộ 3 mốc (07h, 16h, 24h) ngày {d_str} từ 3 nguồn sang '{arc_name}'...", "info")
+                self._record_log(f"Đang đồng bộ 3 mốc (07h, 16h, 24h) ngày {d_str} từ 2 nguồn sang '{arc_name}'...", "info")
                 multi = self._crawl_all_sources(d_str)
                 gsync = self._make_gsync()
                 sres = self._sync_all_sources_to_sheets(gsync, d_str, multi)
@@ -1126,7 +1155,6 @@ class ThuyVanDesktopApp:
                     s_d,
                     e_d,
                     crawler=self.crawler,
-                    ttvn_crawler=self.ttvn_crawler,
                     tdvn_crawler=tdvn_arg,
                 )
                 msg = f"Hoàn thành điền bù! Đã cập nhật {cnt} ô từ {s_d} đến {e_d} sang '{arc_name}'."
@@ -1191,14 +1219,18 @@ class ThuyVanDesktopApp:
 
     def _auto_sync_worker(self) -> None:
         last_signature: Optional[str] = None
-        last_full_sync_ts: float = 0.0
+        last_synced_date: Optional[str] = None
+        last_evn_time: str = ""
+        last_evn_sync_ts: float = 0.0
         while self._auto_sync_running and not self._stop_event.is_set():
             try:
                 now = datetime.now()
+                now_ts = time.time()
                 d_str = now.strftime("%d/%m/%Y")
                 interval_sec = max(int(self.cfg.get("sync_interval_minutes", 60)) * 60, 300)
+                is_new_day = (d_str != last_synced_date)
 
-                # Kiem tra nhanh EVN truoc; neu EVN loi/timeout van chay 3 nguon theo chu ky (hoac lan dau)
+                # 1. EVN chay hang gio nhu binh thuong (kiem tra nhanh moc moi)
                 evn_item = None
                 try:
                     evn_item = self.crawler.crawl_latest()
@@ -1206,58 +1238,99 @@ class ThuyVanDesktopApp:
                     evn_item = None
 
                 evn_time = evn_item.get("gio_yeu_cau", "") if (evn_item and evn_item.get("Htl") is not None) else ""
-                need_sync = False
-                if evn_time and f"EVN:{evn_time}" != last_signature:
-                    need_sync = True
-                elif (time.time() - last_full_sync_ts) >= interval_sec:
-                    need_sync = True
+                need_evn = (
+                    is_new_day
+                    or (bool(evn_time) and evn_time != last_evn_time)
+                    or ((now_ts - last_evn_sync_ts) >= interval_sec)
+                )
 
-                if need_sync:
-                    self._record_log(f"[Tự động] Đang quét song song 3 nguồn ngày {d_str}...", "info")
-                    multi = self._crawl_all_sources(d_str)
+                # 2. TDVN chi goi khi co moc den han (+15p) chua co du lieu (retry 15p/2h dau toi da 6 lan -> 60p/lan)
+                tdvn_active = bool(self.cfg.get("tdvn_enabled", True) and self.tdvn_crawler.is_configured())
+                need_tdvn = False
+                tdvn_reason = ""
+                if tdvn_active:
+                    need_tdvn, _missing_slots, tdvn_reason = self.tdvn_schedule.should_fetch(now)
+
+                if is_new_day or need_evn or need_tdvn:
+                    parts_log = []
+                    if need_evn:
+                        parts_log.append("EVN")
+                    if need_tdvn:
+                        parts_log.append(f"TDVN ({tdvn_reason})")
+                    if is_new_day and not parts_log:
+                        parts_log.append("đồng bộ template ngày mới")
+                    self._record_log(f"[Tự động] Chu kỳ {d_str}: {', '.join(parts_log)}...", "info")
+
+                    multi = self._crawl_all_sources(
+                        d_str,
+                        emit_ui=True,
+                        run_evn=need_evn,
+                        run_tdvn=need_tdvn,
+                        include_next_day_01h=False,
+                    )
+                    if need_evn:
+                        last_evn_sync_ts = now_ts
+                        evn_latest_now = multi["EVN"].get("latest_time", "")
+                        if evn_latest_now:
+                            last_evn_time = evn_latest_now
+
+                    evn_recs_now = multi["EVN"].get("records") or []
+                    tdvn_recs_now = multi["TDVN"].get("records") or self.tdvn_schedule.get_cached_records(d_str)
                     sig = "|".join(
                         [
-                            f"EVN:{multi['EVN'].get('latest_time', '')}",
-                            f"TTVN:{multi['TTVN'].get('latest_time', '')}",
-                            f"TDVN:{multi['TDVN'].get('latest_time', '')}",
+                            d_str,
+                            f"EVN:{len(evn_recs_now)}:{multi['EVN'].get('latest_time', '')}",
+                            f"TDVN:{len(tdvn_recs_now)}:{multi['TDVN'].get('latest_time', '')}",
                         ]
                     )
-                    has_any = bool(
-                        (multi["EVN"].get("records") or [])
-                        or (multi["TTVN"].get("records") or [])
-                        or (multi["TDVN"].get("records") or [])
-                    )
-                    if has_any and (sig != last_signature or last_full_sync_ts == 0.0):
+
+                    if self.auth_mgr.has_service_account() and (is_new_day or sig != last_signature):
                         gsync = self._make_gsync()
                         sres = self._sync_all_sources_to_sheets(gsync, d_str, multi)
+                        bu_txt = f" (+{sres['daininh_tdvn_cnt']} bù TDVN)" if sres.get("daininh_tdvn_cnt") else ""
                         self._record_log(
-                            f"[Tự động] Đồng bộ ngày {d_str}: EVN={sres['evn_cnt']}, TTVN={sres['ttvn_cnt']}, TDVN={sres['tdvn_cnt']}, Lưu trữ={sres['archive_cells']} ô.",
+                            f"[Tự động] Đồng bộ ngày {d_str}: daininh={sres['evn_cnt']} EVN{bu_txt}, TDVN={sres['tdvn_cnt']}, Lưu trữ={sres['archive_cells']} ô.",
                             "success",
                         )
-
-                        # Dien bu 3 moc 07h/16h/24h ngay hom qua sang data_daininh (co 01:00 hom nay -> dien 24:00 hom qua!)
-                        try:
-                            y_str = (now - timedelta(days=1)).strftime("%d/%m/%Y")
-                            y_multi = self._crawl_all_sources(y_str, emit_ui=False)
-                            y_arc = gsync.merge_and_sync_archive(
-                                date_str=y_str,
-                                evn_records=y_multi["EVN"].get("records") or [],
-                                ttvn_records=y_multi["TTVN"].get("records") or [],
-                                ttvn_next_01h=y_multi["TTVN"].get("next_day_01h"),
-                                tdvn_records=y_multi["TDVN"].get("records") or [],
-                                tdvn_next_01h=y_multi["TDVN"].get("next_day_01h"),
-                            )
-                            if y_arc.get("updated_cells", 0) > 0:
-                                self._record_log(
-                                    f"[Tự động] Đã điền bù {y_arc['updated_cells']} ô ngày {y_str} ({y_arc.get('note', '')}).",
-                                    "info",
-                                )
-                        except Exception as e_y:
-                            self._record_log(f"[Tự động] Cảnh báo điền bù ngày hôm qua: {e_y}", "warning")
-
-                        self._notify_tray("Thủy Văn Đại Ninh", f"Đã tự động cập nhật dữ liệu ngày {d_str}!")
+                        last_synced_date = d_str
                         last_signature = sig
-                    last_full_sync_ts = time.time()
+                        if evn_recs_now or tdvn_recs_now:
+                            self._notify_tray("Thủy Văn Đại Ninh", f"Đã tự động cập nhật dữ liệu ngày {d_str}!")
+                    elif is_new_day:
+                        last_synced_date = d_str
+
+                    # 3. Tu bu 24:00 ngay hom qua D sang data_daininh ngay khi lay duoc moc 01:00 hom nay (D+1)
+                    if self.auth_mgr.has_service_account() and not self.tdvn_schedule.is_yesterday_24h_backfilled(d_str):
+                        tdvn_01h_today = self.tdvn_schedule.get_hour_record(d_str, "01:00")
+                        if tdvn_01h_today is not None or (evn_recs_now and now.hour >= 1):
+                            try:
+                                y_str = (now - timedelta(days=1)).strftime("%d/%m/%Y")
+                                y_evn_recs = self.crawler.crawl_key_hours(y_str)
+                                y_tdvn_recs: List[Dict] = []
+                                if tdvn_active:
+                                    y_td_res = self.tdvn_crawler.crawl_date(y_str, include_next_day_01h=False)
+                                    y_tdvn_recs = y_td_res.get("records") or []
+                                gsync_y = self._make_gsync()
+                                y_arc = gsync_y.merge_and_sync_archive(
+                                    date_str=y_str,
+                                    evn_records=y_evn_recs,
+                                    tdvn_records=y_tdvn_recs,
+                                    tdvn_next_01h=tdvn_01h_today,
+                                )
+                                if y_arc.get("updated_cells", 0) > 0:
+                                    self._record_log(
+                                        f"[Tự động] Đã điền bù {y_arc['updated_cells']} ô ngày {y_str} ({y_arc.get('note', '')}).",
+                                        "info",
+                                    )
+                                has_y_evn_24h = any(
+                                    str(r.get("gio_yeu_cau", "")).endswith("24:00")
+                                    and (r.get("Htl") is not None or r.get("Qve") is not None)
+                                    for r in y_evn_recs
+                                )
+                                if tdvn_01h_today is not None or has_y_evn_24h:
+                                    self.tdvn_schedule.mark_yesterday_24h_backfilled(d_str, True)
+                            except Exception as e_y:
+                                self._record_log(f"[Tự động] Cảnh báo điền bù ngày hôm qua: {e_y}", "warning")
             except Exception as e:
                 self._record_log(f"[Tự động lỗi]: {e}", "error")
                 self._notify_tray("Lỗi Tự Động Đồng Bộ", str(e), is_error=True)
