@@ -47,6 +47,7 @@ if not getattr(sys, "frozen", False):
 
 import json
 import re
+import shutil
 import threading
 import time
 import webbrowser
@@ -1287,6 +1288,22 @@ def main() -> None:
     ico_path = res_dir / "app_icon.ico"
     webview_storage = get_data_dir() / "webview_cache"
     webview_storage.mkdir(parents=True, exist_ok=True)
+
+    # @FIXED: pywebview phuc vu UI tren cong co dinh 127.0.0.1:42001 nen Edge WebView2 cache cung index.html/app.js/app.css cu sau khi auto-update - Do not remove
+    try:
+        cur_build = get_build_info()
+        cur_sig = f"{cur_build.get('version', '')}|{cur_build.get('build_id', '')}"
+        marker_file = webview_storage / ".last_build_id"
+        prev_sig = marker_file.read_text(encoding="utf-8").strip() if marker_file.is_file() else ""
+        if prev_sig != cur_sig:
+            eb_default = webview_storage / "EBWebView" / "Default"
+            for sub in ("Cache", "Code Cache", "Service Worker"):
+                target = eb_default / sub
+                if target.exists():
+                    shutil.rmtree(target, ignore_errors=True)
+            marker_file.write_text(cur_sig, encoding="utf-8")
+    except Exception:
+        pass
 
     if not ui_index.is_file():
         msg = f"Không tìm thấy giao diện ứng dụng tại: {ui_index}"

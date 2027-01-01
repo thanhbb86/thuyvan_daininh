@@ -492,6 +492,7 @@ def prepare_and_launch_inplace_update(
         main_exe_target = install_dir / MAIN_EXE_NAME
         backup_dir = data_dir / "update_backup_prev"
         log_file = data_dir / "last_update.log"
+        wv_cache_default = data_dir / "webview_cache" / "EBWebView" / "Default"
 
         def bat_esc(s: Union[str, Path]) -> str:
             return str(s).replace("%", "%%")
@@ -511,6 +512,7 @@ def prepare_and_launch_inplace_update(
             f'set "MAIN_EXE={bat_esc(main_exe_target)}"\r\n'
             f'set "NEW_VERSION={bat_esc(new_version)}"\r\n'
             f'set "LOG_FILE={bat_esc(log_file)}"\r\n'
+            f'set "WV_DEFAULT={bat_esc(wv_cache_default)}"\r\n'
             "\r\n"
             'echo [%DATE% %TIME%] Bat dau cap nhat tai cho vao "%INSTALL_DIR%" (cho PID=%APP_PID% thoat)...>>"%LOG_FILE%"\r\n'
             "\r\n"
@@ -543,6 +545,9 @@ def prepare_and_launch_inplace_update(
             'echo [%DATE% %TIME%] Cap nhat thanh cong len v%NEW_VERSION%! Khoi dong lai "%MAIN_EXE%"...>>"%LOG_FILE%"\r\n'
             'if exist "%BACKUP_DIR%" rmdir /S /Q "%BACKUP_DIR%" >nul 2>&1\r\n'
             'if exist "%STAGING_ROOT%" rmdir /S /Q "%STAGING_ROOT%" >nul 2>&1\r\n'
+            'if exist "%WV_DEFAULT%\\Cache" rmdir /S /Q "%WV_DEFAULT%\\Cache" >nul 2>&1\r\n'
+            'if exist "%WV_DEFAULT%\\Code Cache" rmdir /S /Q "%WV_DEFAULT%\\Code Cache" >nul 2>&1\r\n'
+            'if exist "%WV_DEFAULT%\\Service Worker" rmdir /S /Q "%WV_DEFAULT%\\Service Worker" >nul 2>&1\r\n'
             "\r\n"
             ":launch_app\r\n"
             'if exist "%MAIN_EXE%" (\r\n'

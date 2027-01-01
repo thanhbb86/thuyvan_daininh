@@ -104,6 +104,11 @@
   background-color: var(--io-surface-default);
   padding: 18px 22px;
   overflow-y: auto;
+  scrollbar-color: var(--io-scrollbar-thumb) transparent;
+}
+
+.tv-stage-scroll::-webkit-scrollbar-thumb {
+  background: var(--io-scrollbar-thumb);
 }
 
 /* KPI Grid */
