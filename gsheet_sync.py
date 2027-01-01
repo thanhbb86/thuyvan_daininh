@@ -11,7 +11,7 @@ import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import gspread
 from google.oauth2 import service_account
@@ -43,6 +43,12 @@ def load_config() -> Dict:
         "notify_on_error": True,
         "notification_timeout_seconds": 10,
         "archive_sheet_name": "data_daininh",
+        "ttvn_sheet_name": "daininh_thoitietvn",
+        "tdvn_sheet_name": "daininh_thuydienvn",
+        "tdvn_enabled": True,
+        "tdvn_uuid": "401a1c7d-54f7-4c18-a50f-8bd9439d0388",
+        "tdvn_username": "",
+        "tdvn_password": "",
         "output_dir": "output",
         "theme": "classic",
         "update_source": "",
@@ -85,11 +91,35 @@ class GoogleSheetSync:
         "Số cửa xả mặt",
     ]
 
+    TDVN_HEADERS = [
+        "Thời gian quan trắc",
+        "Mực nước thượng lưu Htl (m)",
+        "Mực nước dâng BT Hdbt (m)",
+        "Mực nước chết Hc (m)",
+        "Lưu lượng về hồ Qve (m³/s)",
+        "Dung tích hồ (tr.m³)",
+        "Lượng mưa (mm)",
+    ]
+
+    TDVN_FIXED_HOURS = ("01:00", "07:00", "13:00", "19:00")
+
+    SOURCE_TAG_RANK = {
+        "EVN": 6,
+        "TTVN": 5,
+        "TDVN": 4,
+        "TTVN 13h": 3,
+        "TTVN 01h+1": 3,
+        "TDVN 13h": 2,
+        "TDVN 01h+1": 2,
+    }
+
     def __init__(
         self,
         spreadsheet_id: Optional[str] = None,
         sheet_name: Optional[str] = None,
         archive_sheet_name: Optional[str] = None,
+        ttvn_sheet_name: Optional[str] = None,
+        tdvn_sheet_name: Optional[str] = None,
         service_account_path: Optional[Union[str, Path]] = None,
         token_path: Optional[Union[str, Path]] = None,  # Giu tham so tuong thich nguoc
     ):
@@ -99,7 +129,11 @@ class GoogleSheetSync:
         )
         self.sheet_name = sheet_name or cfg.get("sheet_name", "daininh")
         self.archive_sheet_name = archive_sheet_name or cfg.get("archive_sheet_name", "data_daininh")
+        self.ttvn_sheet_name = ttvn_sheet_name or cfg.get("ttvn_sheet_name", "daininh_thoitietvn")
+        self.tdvn_sheet_name = tdvn_sheet_name or cfg.get("tdvn_sheet_name", "daininh_thuydienvn")
         self._ws_archive = None
+        self._ws_ttvn = None
+        self._ws_tdvn = None
 
         # @FIXED: Go bo duong dan hardcode C:\Users\..., chuyen sang Service Account trong get_data_dir()
         sa_path = Path(service_account_path) if service_account_path else (get_data_dir() / SERVICE_ACCOUNT_FILENAME)
@@ -164,28 +198,43 @@ class GoogleSheetSync:
                 self._ws_archive = None
         return self._ws_archive
 
-    def ensure_fixed_template(self, date_str: Optional[str] = None):
-        """
-        Thiet lap va duy tri bang co dinh 25 dong chuan:
-        - Dong 1: Tieu de (co dinh / freeze).
-        - A2:A25: Thoi gian co dinh tu 01:00 den 24:00 cua date_str.
-        - Xoa bo moi dong du thua sau dong 25.
-        """
+    @property
+    def ttvn_worksheet(self):
+        if self._ws_ttvn is None:
+            sh = self._open_spreadsheet()
+            try:
+                self._ws_ttvn = sh.worksheet(self.ttvn_sheet_name)
+            except gspread.WorksheetNotFound:
+                self._ws_ttvn = sh.add_worksheet(title=self.ttvn_sheet_name, rows=25, cols=10)
+        return self._ws_ttvn
+
+    @property
+    def tdvn_worksheet(self):
+        if self._ws_tdvn is None:
+            sh = self._open_spreadsheet()
+            try:
+                self._ws_tdvn = sh.worksheet(self.tdvn_sheet_name)
+            except gspread.WorksheetNotFound:
+                self._ws_tdvn = sh.add_worksheet(title=self.tdvn_sheet_name, rows=5, cols=7)
+        return self._ws_tdvn
+
+    def _ensure_25row_template(self, ws, date_str: Optional[str] = None, header_rgb: Optional[Dict[str, float]] = None):
+        """Thiet lap va duy tri bang co dinh 25 dong chuan (A1:J1 freeze, A2:A25 01:00 -> 24:00)."""
         if not date_str:
             date_str = datetime.now().strftime("%d/%m/%Y")
 
-        ws = self.worksheet
+        bg_color = header_rgb or {"red": 0.12, "green": 0.29, "blue": 0.49}
 
         # 1. Kiem tra & co dinh dong 1 (freeze row 1)
         first_row = ws.row_values(1)
         if first_row != self.HEADERS:
-            print("[GoogleSheet] Khoi tao dong 1 tieu de...")
+            print(f"[GoogleSheet] Khoi tao dong 1 tieu de cho '{ws.title}'...")
             ws.update(values=[self.HEADERS], range_name="A1:J1", value_input_option="USER_ENTERED")
             try:
                 ws.format(
                     "A1:J1",
                     {
-                        "backgroundColor": {"red": 0.12, "green": 0.29, "blue": 0.49},
+                        "backgroundColor": bg_color,
                         "textFormat": {
                             "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0},
                             "bold": True,
@@ -196,7 +245,7 @@ class GoogleSheetSync:
                 )
                 ws.freeze(rows=1)
             except Exception as e:
-                print(f"[!] Warning freeze row: {e}")
+                print(f"[!] Warning freeze row '{ws.title}': {e}")
 
         # 2. Kiem tra A2:A25
         time_vals = ws.get_values("A2:A25")
@@ -210,7 +259,7 @@ class GoogleSheetSync:
                 need_template_reset = True
 
         if need_template_reset:
-            print(f"[GoogleSheet] Cap nhat vung thoi gian A2:A25 cho ngay {date_str} (01:00 -> 24:00)...")
+            print(f"[GoogleSheet] Cap nhat vung thoi gian A2:A25 tren '{ws.title}' cho ngay {date_str}...")
             fixed_times = [[f"{date_str} {h:02d}:00"] for h in range(1, 25)]
             ws.format(
                 "A2:A25",
@@ -225,7 +274,6 @@ class GoogleSheetSync:
             blank_grid = [[""] * 9 for _ in range(24)]
             ws.update(values=blank_grid, range_name="B2:J25", value_input_option="USER_ENTERED")
 
-            # Dinh dang so
             ws.format(
                 "B2:H25",
                 {
@@ -249,14 +297,17 @@ class GoogleSheetSync:
         except Exception:
             pass
 
-    def sync_records(self, records: List[Dict], date_str: Optional[str] = None) -> int:
-        """
-        Dong bo du lieu vao dung vi tri o trong vung co dinh A2:J25:
-        - Gio 01:00 -> Hang 2
-        - ...
-        - Gio 24:00 -> Hang 25
-        Khong bao gio ghi them dong sau hang 25!
-        """
+    def ensure_fixed_template(self, date_str: Optional[str] = None):
+        """Thiet lap va duy tri bang co dinh 25 dong chuan cho sheet chinh daininh."""
+        self._ensure_25row_template(self.worksheet, date_str=date_str)
+
+    def _sync_25row_records(
+        self,
+        ws,
+        records: List[Dict],
+        date_str: Optional[str] = None,
+        header_rgb: Optional[Dict[str, float]] = None,
+    ) -> int:
         if not records:
             return 0
 
@@ -267,8 +318,7 @@ class GoogleSheetSync:
             else:
                 date_str = datetime.now().strftime("%d/%m/%Y")
 
-        self.ensure_fixed_template(date_str)
-        ws = self.worksheet
+        self._ensure_25row_template(ws, date_str=date_str, header_rgb=header_rgb)
 
         hour_data = {}
         for item in records:
@@ -289,13 +339,13 @@ class GoogleSheetSync:
 
                 if 1 <= h_val <= 24:
                     hour_data[h_val] = [
-                        item.get("Htl", ""),
-                        item.get("Hdbt", ""),
-                        item.get("Hc", ""),
-                        item.get("Qve", ""),
-                        item.get("Qx", ""),
-                        item.get("Qxt", ""),
-                        item.get("Qxm", ""),
+                        "" if item.get("Htl") is None else item.get("Htl"),
+                        "" if item.get("Hdbt") is None else item.get("Hdbt"),
+                        "" if item.get("Hc") is None else item.get("Hc"),
+                        "" if item.get("Qve") is None else item.get("Qve"),
+                        "" if item.get("Qx") is None else item.get("Qx"),
+                        "" if item.get("Qxt") is None else item.get("Qxt"),
+                        "" if item.get("Qxm") is None else item.get("Qxm"),
                         item.get("Ncxs", 0),
                         item.get("Ncxm", 0),
                     ]
@@ -313,16 +363,111 @@ class GoogleSheetSync:
         if batch_data:
             ws.batch_update(batch_data, value_input_option="USER_ENTERED")
         updated_count = len(batch_data)
-
-        print(f"[GoogleSheet] [OK] Da cap nhat {updated_count} gio vao khuon mau co dinh A2:J25 ngay {date_str}.")
-
-        # Tu dong cap nhat dong bo sang sheet luu tru ca nam data_daininh (07h, 16h, 24h)
-        try:
-            self.sync_to_data_archive(records, date_str)
-        except Exception as e:
-            print(f"[!] Warning tu dong cap nhat sang data_daininh: {e}")
-
+        print(f"[GoogleSheet] [OK] Da cap nhat {updated_count} gio vao '{ws.title}' ngay {date_str}.")
         return updated_count
+
+    def sync_records(self, records: List[Dict], date_str: Optional[str] = None, sync_archive: bool = True) -> int:
+        """
+        Dong bo du lieu EVN vao sheet chinh daininh (vung co dinh A2:J25).
+        Dat sync_archive=False khi goi tu bo dieu phoi 3 nguon (merge_and_sync_archive).
+        """
+        updated_count = self._sync_25row_records(self.worksheet, records, date_str=date_str)
+        if updated_count and sync_archive:
+            try:
+                self.sync_to_data_archive(records, date_str)
+            except Exception as e:
+                print(f"[!] Warning tu dong cap nhat sang data_daininh: {e}")
+        return updated_count
+
+    def sync_thoitietvn_records(self, records: List[Dict], date_str: Optional[str] = None) -> int:
+        """Dong bo du lieu nguon du phong 1 (thoitietvn.app) vao sheet daininh_thoitietvn (25 dong, 10 cot)."""
+        d_str = date_str or datetime.now().strftime("%d/%m/%Y")
+        ttvn_color = {"red": 0.11, "green": 0.42, "blue": 0.36}
+        if not records:
+            self._ensure_25row_template(self.ttvn_worksheet, date_str=d_str, header_rgb=ttvn_color)
+            return 0
+        return self._sync_25row_records(self.ttvn_worksheet, records, date_str=d_str, header_rgb=ttvn_color)
+
+    def ensure_tdvn_template(self, date_str: Optional[str] = None):
+        """Thiet lap va duy tri bang 5 dong chuan tren daininh_thuydienvn (A1:G1 freeze, A2:A5 = 01/07/13/19)."""
+        if not date_str:
+            date_str = datetime.now().strftime("%d/%m/%Y")
+        ws = self.tdvn_worksheet
+
+        first_row = ws.row_values(1)
+        if first_row != self.TDVN_HEADERS:
+            print(f"[GoogleSheet] Khoi tao dong 1 tieu de cho '{ws.title}'...")
+            ws.update(values=[self.TDVN_HEADERS], range_name="A1:G1", value_input_option="USER_ENTERED")
+            try:
+                ws.format(
+                    "A1:G1",
+                    {
+                        "backgroundColor": {"red": 0.35, "green": 0.24, "blue": 0.52},
+                        "textFormat": {
+                            "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0},
+                            "bold": True,
+                        },
+                        "horizontalAlignment": "CENTER",
+                        "verticalAlignment": "MIDDLE",
+                    },
+                )
+                ws.freeze(rows=1)
+            except Exception as e:
+                print(f"[!] Warning freeze row '{ws.title}': {e}")
+
+        time_vals = ws.get_values("A2:A5")
+        need_reset = len(time_vals) < 4
+        if not need_reset:
+            first_cell = time_vals[0][0] if time_vals[0] else ""
+            if not first_cell.startswith(date_str) or not first_cell.endswith("01:00"):
+                need_reset = True
+
+        if need_reset:
+            fixed_times = [[f"{date_str} {hh}"] for hh in self.TDVN_FIXED_HOURS]
+            ws.format("A2:A5", {"numberFormat": {"type": "TEXT"}, "horizontalAlignment": "CENTER"})
+            ws.update(values=fixed_times, range_name="A2:A5", value_input_option="USER_ENTERED")
+            blank_grid = [[""] * 6 for _ in range(4)]
+            ws.update(values=blank_grid, range_name="B2:G5", value_input_option="USER_ENTERED")
+            ws.format("B2:G5", {"numberFormat": {"type": "NUMBER", "pattern": "0.00"}, "horizontalAlignment": "RIGHT"})
+
+        try:
+            total_rows = len(ws.get_all_values())
+            if total_rows > 5:
+                ws.delete_rows(6, total_rows)
+        except Exception:
+            pass
+
+    def sync_thuydienvn_records(self, records: List[Dict], date_str: Optional[str] = None) -> int:
+        """Dong bo 4 moc thuc (01:00, 07:00, 13:00, 19:00) tu thuydienvietnam.vn vao sheet daininh_thuydienvn."""
+        d_str = date_str or datetime.now().strftime("%d/%m/%Y")
+        self.ensure_tdvn_template(d_str)
+        if not records:
+            return 0
+
+        hour_to_row = {"01:00": 2, "07:00": 3, "13:00": 4, "19:00": 5}
+        batch_data = []
+        for item in records:
+            gio = str(item.get("gio_yeu_cau") or "").strip()
+            if not gio.startswith(f"{d_str} "):
+                continue
+            hh = gio.split()[-1]
+            target_row = hour_to_row.get(hh)
+            if not target_row:
+                continue
+            row_vals = [
+                "" if item.get("Htl") is None else item.get("Htl"),
+                "" if item.get("Hdbt") is None else item.get("Hdbt"),
+                "" if item.get("Hc") is None else item.get("Hc"),
+                "" if item.get("Qve") is None else item.get("Qve"),
+                "" if item.get("DungTich") is None else item.get("DungTich"),
+                "" if item.get("LuongMua") is None else item.get("LuongMua"),
+            ]
+            batch_data.append({"range": f"B{target_row}:G{target_row}", "values": [row_vals]})
+
+        if batch_data:
+            self.tdvn_worksheet.batch_update(batch_data, value_input_option="USER_ENTERED")
+        print(f"[GoogleSheet] [OK] Da cap nhat {len(batch_data)} moc vao '{self.tdvn_sheet_name}' ngay {d_str}.")
+        return len(batch_data)
 
     def sync_to_data_archive(self, records: List[Dict], fallback_date: Optional[str] = None) -> int:
         """
@@ -471,9 +616,235 @@ class GoogleSheetSync:
             return self.sync_to_data_archive(records_to_sync)
         return 0
 
-    def backfill_archive_range(self, start_date_str: str, end_date_str: str, crawler=None) -> int:
+    @classmethod
+    def _parse_source_note(cls, note_str: str) -> Dict[str, str]:
+        """Parse cot I (VD: '07h:EVN | 16h:TDVN 13h | 24h:TDVN 01h+1') -> {'07:00': 'EVN', ...}."""
+        res: Dict[str, str] = {}
+        if not note_str:
+            return res
+        for part in str(note_str).split("|"):
+            p = part.strip()
+            m = re.match(r"^(07|16|24)h\s*:\s*(.+)$", p, re.I)
+            if m:
+                res[f"{m.group(1)}:00"] = m.group(2).strip()
+        return res
+
+    @classmethod
+    def _format_source_note(cls, tags: Dict[str, str]) -> str:
+        parts = []
+        for hh, lbl in (("07:00", "07h"), ("16:00", "16h"), ("24:00", "24h")):
+            val = (tags.get(hh) or "").strip()
+            if val:
+                parts.append(f"{lbl}:{val}")
+        return " | ".join(parts)
+
+    @classmethod
+    def resolve_archive_day_slots(
+        cls,
+        date_str: str,
+        evn_records: Optional[List[Dict]] = None,
+        ttvn_records: Optional[List[Dict]] = None,
+        ttvn_next_01h: Optional[Dict] = None,
+        tdvn_records: Optional[List[Dict]] = None,
+        tdvn_next_01h: Optional[Dict] = None,
+    ) -> Dict[str, Dict[str, Any]]:
         """
-        Dien bu so lieu cac ngay trong qua khu vao sheet data_daininh (chi lay 3 moc 07:00, 16:00, 24:00).
+        Chon du lieu tot nhat cho 3 moc (07:00, 16:00, 24:00) cua date_str theo dung thu tu uu tien:
+          - 07:00: EVN 07:00 (6) > TTVN 07:00 (5) > TDVN 07:00 (4)
+          - 16:00: EVN 16:00 (6) > TTVN 16:00 (5) > TTVN 13:00 (3) > TDVN 13:00 (2)
+          - 24:00: EVN 24:00 (6) > TTVN 24:00 (5) > TTVN 01:00 D+1 (3) > TDVN 01:00 D+1 (2)
+        """
+        def _index_by_hour(recs: Optional[List[Dict]]) -> Dict[str, Dict]:
+            idx: Dict[str, Dict] = {}
+            for r in recs or []:
+                if not r:
+                    continue
+                if r.get("Htl") is None and r.get("Qve") is None:
+                    continue
+                gio = str(r.get("gio_yeu_cau") or "").strip()
+                parts = gio.split()
+                if len(parts) == 2 and parts[0] == date_str:
+                    idx[parts[1]] = r
+            return idx
+
+        def _valid_rec(rec: Optional[Dict]) -> Optional[Dict]:
+            if rec and (rec.get("Htl") is not None or rec.get("Qve") is not None):
+                return rec
+            return None
+
+        evn_map = _index_by_hour(evn_records)
+        ttvn_map = _index_by_hour(ttvn_records)
+        tdvn_map = _index_by_hour(tdvn_records)
+
+        candidates = {
+            "07:00": [
+                (evn_map.get("07:00"), "EVN"),
+                (ttvn_map.get("07:00"), "TTVN"),
+                (tdvn_map.get("07:00"), "TDVN"),
+            ],
+            "16:00": [
+                (evn_map.get("16:00"), "EVN"),
+                (ttvn_map.get("16:00"), "TTVN"),
+                (ttvn_map.get("13:00"), "TTVN 13h"),
+                (tdvn_map.get("13:00"), "TDVN 13h"),
+            ],
+            "24:00": [
+                (evn_map.get("24:00"), "EVN"),
+                (ttvn_map.get("24:00"), "TTVN"),
+                (_valid_rec(ttvn_next_01h), "TTVN 01h+1"),
+                (_valid_rec(tdvn_next_01h), "TDVN 01h+1"),
+            ],
+        }
+
+        chosen: Dict[str, Dict[str, Any]] = {}
+        for slot, opts in candidates.items():
+            for rec, tag in opts:
+                if rec is not None:
+                    chosen[slot] = {
+                        "Htl": rec.get("Htl"),
+                        "Qve": rec.get("Qve"),
+                        "tag": tag,
+                        "rank": cls.SOURCE_TAG_RANK.get(tag, 1),
+                    }
+                    break
+        return chosen
+
+    def merge_and_sync_archive(
+        self,
+        date_str: str,
+        evn_records: Optional[List[Dict]] = None,
+        ttvn_records: Optional[List[Dict]] = None,
+        ttvn_next_01h: Optional[Dict] = None,
+        tdvn_records: Optional[List[Dict]] = None,
+        tdvn_next_01h: Optional[Dict] = None,
+    ) -> Dict[str, Any]:
+        """
+        Tong hop 3 nguon vao sheet data_daininh:
+        - Giu nguyen A:G, TUYET DOI KHONG DUNG COT H.
+        - Ghi chu nguon vao cot I (VD: '07h:TDVN | 16h:TDVN 13h | 24h:TDVN 01h+1').
+        - Chi nang cap hoac lam moi cung bac uu tien (EVN > TTVN > TDVN), khong bao gio ha cap so EVN da co.
+        """
+        chosen = self.resolve_archive_day_slots(
+            date_str=date_str,
+            evn_records=evn_records,
+            ttvn_records=ttvn_records,
+            ttvn_next_01h=ttvn_next_01h,
+            tdvn_records=tdvn_records,
+            tdvn_next_01h=tdvn_next_01h,
+        )
+        if not chosen:
+            return {"updated_cells": 0, "slots": {}, "note": ""}
+
+        ws_arc = self.archive_worksheet
+        if ws_arc is None:
+            return {"updated_cells": 0, "slots": chosen, "note": ""}
+
+        # Dam bao cot I ton tai va co tieu de 'Ghi chu nguon' (khong dung cot H!)
+        try:
+            if ws_arc.col_count < 9:
+                ws_arc.add_cols(9 - ws_arc.col_count)
+            i1_val = ws_arc.acell("I1").value
+            if not i1_val or not str(i1_val).strip():
+                ws_arc.update(values=[["Ghi chú nguồn"]], range_name="I1", value_input_option="USER_ENTERED")
+        except Exception as e:
+            print(f"[!] Warning kiem tra tieu de cot I '{self.archive_sheet_name}': {e}")
+
+        col_dates = ws_arc.col_values(1)
+        row_idx = None
+        for idx, val in enumerate(col_dates):
+            if val.strip() == date_str:
+                row_idx = idx + 1
+                break
+
+        slot_cols = {
+            "07:00": ("B", "E", 1, 4),
+            "16:00": ("C", "F", 2, 5),
+            "24:00": ("D", "G", 3, 6),
+        }
+
+        if row_idx is None:
+            # Tao dong moi A:G (KHONG cham cot H), roi ghi rieng o cot I
+            new_row = [date_str, "", "", "", "", "", ""]
+            final_tags: Dict[str, str] = {}
+            for slot, info in chosen.items():
+                _, _, idx_h, idx_q = slot_cols[slot]
+                if info["Htl"] is not None:
+                    new_row[idx_h] = info["Htl"]
+                if info["Qve"] is not None:
+                    new_row[idx_q] = info["Qve"]
+                final_tags[slot] = info["tag"]
+
+            start_row = len(col_dates) + 1
+            ws_arc.append_rows([new_row], value_input_option="USER_ENTERED")
+            note_str = self._format_source_note(final_tags)
+            try:
+                ws_arc.format(
+                    f"B{start_row}:G{start_row}",
+                    {"numberFormat": {"type": "NUMBER", "pattern": "0.00"}},
+                )
+            except Exception:
+                pass
+            if note_str:
+                ws_arc.update(values=[[note_str]], range_name=f"I{start_row}", value_input_option="USER_ENTERED")
+
+            new_cells = sum(1 for v in new_row[1:] if v != "")
+            print(f"[GoogleSheet] [OK] Da tao dong moi ngay {date_str} trong '{self.archive_sheet_name}' ({note_str}).")
+            return {"updated_cells": new_cells, "slots": chosen, "note": note_str}
+
+        # Dong da ton tai -> doc A..G va I (bo qua H) de quyet dinh nang cap an toan
+        existing_ag = ws_arc.get_values(f"A{row_idx}:G{row_idx}")
+        row_ag = existing_ag[0] if existing_ag else []
+        existing_i_vals = ws_arc.get_values(f"I{row_idx}")
+        existing_note = existing_i_vals[0][0] if (existing_i_vals and existing_i_vals[0]) else ""
+        existing_tags = self._parse_source_note(existing_note)
+
+        batch_updates = []
+        final_tags = dict(existing_tags)
+
+        for slot, info in chosen.items():
+            col_h, col_q, idx_h, idx_q = slot_cols[slot]
+            cur_h = row_ag[idx_h].strip() if idx_h < len(row_ag) else ""
+            cur_q = row_ag[idx_q].strip() if idx_q < len(row_ag) else ""
+            has_existing_val = bool(cur_h or cur_q)
+
+            if has_existing_val:
+                cur_tag = existing_tags.get(slot)
+                # Neu da co so nhung chua co tag o cot I -> coi la du lieu EVN cu (rank 6), khong ha cap
+                cur_rank = self.SOURCE_TAG_RANK.get(cur_tag, 6) if cur_tag else 6
+                if info["rank"] < cur_rank:
+                    continue
+
+            wrote_slot = False
+            if info["Htl"] is not None:
+                batch_updates.append({"range": f"{col_h}{row_idx}", "values": [[info["Htl"]]]})
+                wrote_slot = True
+            if info["Qve"] is not None:
+                batch_updates.append({"range": f"{col_q}{row_idx}", "values": [[info["Qve"]]]})
+                wrote_slot = True
+
+            if wrote_slot:
+                final_tags[slot] = info["tag"]
+
+        note_str = self._format_source_note(final_tags)
+        if batch_updates:
+            if note_str and note_str != existing_note:
+                batch_updates.append({"range": f"I{row_idx}", "values": [[note_str]]})
+            ws_arc.batch_update(batch_updates, value_input_option="USER_ENTERED")
+            print(f"[GoogleSheet] [OK] Da cap nhat {len(batch_updates)} o ngay {date_str} vao '{self.archive_sheet_name}' ({note_str}).")
+
+        return {"updated_cells": len(batch_updates), "slots": chosen, "note": note_str}
+
+    def backfill_archive_range(
+        self,
+        start_date_str: str,
+        end_date_str: str,
+        crawler=None,
+        ttvn_crawler=None,
+        tdvn_crawler=None,
+    ) -> int:
+        """
+        Dien bu so lieu cac ngay trong qua khu vao sheet data_daininh (07:00, 16:00, 24:00).
+        Ho tro fallback 3 tang (EVN -> TTVN -> TDVN) + ghi chu nguon o cot I, khong dung cot H.
         """
         if crawler is None:
             from crawler import DaiNinhCrawler
@@ -485,15 +856,47 @@ class GoogleSheetSync:
         if start > end:
             raise ValueError("Ngay bat dau phai nho hon hoac bang ngay ket thuc!")
 
+        # Tai truoc TDVN ca khoang ngay (cong them 1 ngay de lay 01:00 D+1 cho ngay cuoi) trong 1 lan goi
+        tdvn_by_date: Dict[str, List[Dict]] = {}
+        tdvn_01h_by_date: Dict[str, Dict] = {}
+        if tdvn_crawler is not None and tdvn_crawler.is_configured():
+            end_plus_1 = (end + timedelta(days=1)).strftime("%d/%m/%Y")
+            td_res = tdvn_crawler.crawl_range(start_date_str, end_plus_1)
+            for rec in td_res.get("records") or []:
+                gio = str(rec.get("gio_yeu_cau") or "")
+                parts = gio.split()
+                if len(parts) == 2:
+                    tdvn_by_date.setdefault(parts[0], []).append(rec)
+                    if parts[1] == "01:00":
+                        tdvn_01h_by_date[parts[0]] = rec
+
         curr = start
-        all_records = []
+        total_cells = 0
         while curr <= end:
             d_str = curr.strftime("%d/%m/%Y")
+            next_str = (curr + timedelta(days=1)).strftime("%d/%m/%Y")
             print(f"[Archive Backfill] Dang lay 3 moc gio ngay {d_str}...")
-            day_records = crawler.crawl_key_hours(d_str)
-            all_records.extend(day_records)
+            evn_records = crawler.crawl_key_hours(d_str)
+
+            ttvn_records = []
+            ttvn_next_01h = None
+            if ttvn_crawler is not None:
+                try:
+                    tt_res = ttvn_crawler.crawl_date(d_str)
+                    ttvn_records = tt_res.get("records") or []
+                    ttvn_next_01h = tt_res.get("next_day_01h")
+                except Exception:
+                    pass
+
+            res = self.merge_and_sync_archive(
+                date_str=d_str,
+                evn_records=evn_records,
+                ttvn_records=ttvn_records,
+                ttvn_next_01h=ttvn_next_01h,
+                tdvn_records=tdvn_by_date.get(d_str),
+                tdvn_next_01h=tdvn_01h_by_date.get(next_str),
+            )
+            total_cells += int(res.get("updated_cells", 0))
             curr += timedelta(days=1)
 
-        if all_records:
-            return self.sync_to_data_archive(all_records)
-        return 0
+        return total_cells

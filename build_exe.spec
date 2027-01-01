@@ -101,6 +101,7 @@ hiddenimports = list(
             "version",
             "updater",
             "single_instance",
+            "backup_sources",
             "crawler",
             "gsheet_sync",
             "google_auth_manager",

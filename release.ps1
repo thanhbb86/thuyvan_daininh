@@ -32,8 +32,8 @@ Write-Host "============================================================" -Foreg
 Write-Host "  PHAT HANH PHIEN BAN $TagName — $AppName" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 
-# 1. Cap nhat APP_VERSION trong version.py va setup_wizard.py
-foreach ($f in @("version.py", "installer\setup_wizard.py")) {
+# 1. Cap nhat APP_VERSION trong version.py
+foreach ($f in @("version.py")) {
     if (Test-Path $f) {
         $txt = Get-Content $f -Raw -Encoding UTF8
         $txt = [regex]::Replace($txt, 'APP_VERSION\s*=\s*"[^"]+"', "APP_VERSION = `"$CleanVer`"")

@@ -2,7 +2,7 @@
 
 > **Vị trí thư mục gốc (Workspace Root):** `E:\cac ung dung tu dong cua BC TC\upgrade\thuy_dien_dai_ninh`  
 > **Loại dự án:** Trường hợp A — Ứng dụng Máy tính (Desktop App — Windows)  
-> **Ngày cập nhật:** 11/12/2026
+> **Ngày cập nhật:** 27/12/2026 (v2.3.2)
 
 ---
 
@@ -161,6 +161,34 @@ E:\cac ung dung tu dong cua BC TC\upgrade\thuy_dien_dai_ninh\
     3. Hỗ trợ cờ `--silent` trong `setup_wizard.py` và chạy chính `Setup_ThuyVanDaiNinh.exe --silent` cài đặt ứng dụng lên `C:\ThuyVanDaiNinh` trên máy tính này, kiểm thử khởi chạy & luồng kiểm tra cập nhật.
   - *Tiêu chí hoàn thành:* Ứng dụng được cài hoàn chỉnh tại `C:\ThuyVanDaiNinh`, có Shortcut Desktop & Start Menu, nút tự động cập nhật sẵn sàng hoạt động.
 
+### Giai đoạn F — Đa Nguồn Dự Phòng 3 Tầng (Chờ duyệt trước khi code)
+- **Kiến trúc chốt qua `/grill-me`:**
+  - **Thứ tự ưu tiên:** `EVN` (`hochuathuydien.evn.com.vn` → sheet `daininh`) → `TTVN` (`thoitietvn.app` JSON API → sheet `daininh_thoitietvn`) → `TDVN` (`thuydienvietnam.vn` Bộ Công Thương → sheet `daininh_thuydienvn`).
+  - **Chiến lược chạy:** Luôn chạy song song cả 3 luồng mỗi chu kỳ đồng bộ (`timeout <= 15s`/request) để cập nhật đủ cả 3 sheet nguồn phục vụ đối chiếu chéo, sau đó tổng hợp vào `data_daininh`.
+  - **Bố cục 2 sheet dự phòng (tự tạo nếu chưa có):**
+    - `daininh_thoitietvn`: khuôn cố định 25 dòng (`A1:J1` freeze, `A2:A25` `01:00 → 24:00`), đủ 10 cột giống `daininh`; chỉ ghi bản ghi khi trường `t` khớp đúng ngày/giờ (loại bỏ cache cũ).
+    - `daininh_thuydienvn`: giữ nguyên 4 mốc thực/ngày (`01:00`, `07:00`, `13:00`, `19:00`), gồm 7 cột: `Thời gian quan trắc`, `Htl (m)`, `Hdbt (m)`, `Hc (m)`, `Qve (m³/s)`, `Dung tích (tr.m³)`, `Lượng mưa (mm)`.
+  - **Quy tắc tổng hợp vào `data_daininh` (giữ nguyên `A:G`, tuyệt đối KHÔNG đụng cột `H`, ghi `"Ghi chú nguồn"` vào cột `I`):**
+    - `07:00` → `EVN 07:00` > `TTVN 07:00` > `TDVN 07:00`
+    - `16:00` → `EVN 16:00` > `TTVN 16:00` > `TTVN 13:00` > `TDVN 13:00`
+    - `24:00` → `EVN 24:00` > `TTVN 24:00` > `TTVN 01:00 (D+1)` > `TDVN 01:00 (D+1)` (chỉ điền khi ngày `D+1` đã có mốc `01:00`)
+    - Tự động ghi đè nâng cấp nguồn (bậc ưu tiên `EVN 3 > TTVN 2 > TDVN 1`, đúng giờ > lệch giờ) dựa trên tag đọc từ cột `I` (VD: `07h:EVN | 16h:TDVN 13h | 24h:TDVN 01h+1`).
+- **Checklist triển khai:**
+  - [x] **Task 10 — Tạo module `backup_sources.py` (2 nguồn dự phòng `TTVN` & `TDVN`)**
+    - *Hành động:* Xây dựng `ThoiTietVNCrawler` (`/api/thuy-dien?ngay=...` + `/api/thuy-dien/lich-su?ho=dai-ninh&kieu=7d`, lọc chặt timestamp `t` chống cache cũ) và `ThuyDienVNCrawler` (`POST /jaxrs/login/authenticate`, cookie `token`, body `{"data": ...}` với `Content-Type: text/plain`, lấy `MUCNUOCHO`, `QDEN`, `DUNGTICH`, `LUONGMUA`, `mndbt`, `mnc`, tự login lại khi hết hạn).
+    - *Tiêu chí hoàn thành:* Targeted test live cho cả 2 class pass, trả đúng schema chuẩn, không hardcode mật khẩu.
+  - [x] **Task 11 — Mở rộng `gsheet_sync.py` (2 sheet mới + bộ tổng hợp 3 tầng & ghi chú cột `I`)**
+    - *Hành động:* Bổ sung `sync_thoitietvn_records()` (`daininh_thoitietvn`), `sync_thuydienvn_records()` (`daininh_thuydienvn`), `merge_and_sync_archive()` (chọn nguồn theo thứ tự ưu tiên + ánh xạ `16h←13h`, `24h←01h(D+1)`, parse tag cột `I` để chỉ nâng cấp không hạ cấp, **không đụng cột `H`**), và cấu hình mới trong `load_config()` (`ttvn_sheet_name`, `tdvn_sheet_name`, `tdvn_enabled`, `tdvn_uuid`, `tdvn_username`, `tdvn_password`).
+    - *Tiêu chí hoàn thành:* Unit test merge logic pass đầy đủ (đúng giờ/lệch giờ, nâng cấp nguồn, bỏ qua cột `H`, chờ `01h(D+1)`).
+  - [x] **Task 12 — Tích hợp điều phối song song 3 luồng & API Cài đặt trong `gui.py` + `build_exe.spec`**
+    - *Hành động:* Chạy song song EVN + TTVN + TDVN trong `sync_latest()` và auto-sync; giữ tương thích hoàn toàn các vùng `# @FIXED:`; thêm API `test_tdvn_login()`, lưu cấu hình TDVN cục bộ vào `config.json` Sandbox (không trả mật khẩu thô ra log), trả trạng thái 3 nguồn (`ok` / `warn` / `err`) và dữ liệu từng nguồn cho UI; thêm `"backup_sources"` vào `hiddenimports` của `build_exe.spec`.
+    - *Tiêu chí hoàn thành:* `py_compile` pass, test đồng bộ không treo UI khi EVN timeout.
+  - [x] **Task 13 — Cập nhật UI (`ui/index.html`, `ui/app.js`, `ui/app.css`)**
+    - *Hành động:* Tab **Giám sát 24h**: thêm 3 badge trạng thái nhỏ (`EVN` / `TTVN` / `TDVN`) + bộ chọn nguồn xem bảng (`EVN | TTVN | TDVN`). Tab **Cài đặt**: thêm thẻ cấu hình **Nguồn dự phòng `thuydienvietnam.vn`** (bật/tắt, `hc_uuid`, `username`, `password` ẩn, nút **Kiểm tra đăng nhập**). Giữ nguyên cơ chế `initUIOnce`/`bootstrapApiOnce` và modal `#io-confirm-backdrop`.
+    - *Tiêu chí hoàn thành:* `node --check ui/app.js` pass, không lỗi JS console, cả 2 theme Classic/White hiển thị chuẩn.
+  - [x] **Task 14 — Nghiệm thu & Bàn giao**
+    - *Hành động:* Kiểm thử live TDVN/TTVN + kiểm thử E2E luồng tổng hợp 5 sheet (xác nhận cột `H` nguyên vẹn, cột `I` ghi chú nguồn đúng chuẩn, nâng cấp/chống hạ cấp), rà soát 0 secret/password trong repo, cập nhật `GEMINI.md` dự án và gợi ý người dùng chạy `/push` (hoặc đóng gói phát hành bản mới).
+
 ---
 
 ## 5. Rủi ro & Cách phòng tránh
@@ -171,4 +199,15 @@ E:\cac ung dung tu dong cua BC TC\upgrade\thuy_dien_dai_ninh\
 | 2 | **Lỗi `PermissionError` khi app cài vào ổ `C:\` cố ghi dữ liệu vào thư mục cài đặt** | Cao | `app_paths.get_data_dir()` tự động trỏ vào `%LOCALAPPDATA%\ThuyVanDaiNinh` khi chạy bản `.exe` (Sandbox chuẩn Windows). |
 | 3 | **Thiếu DLL của `pywebview` / `pythonnet` trên máy tính đích** | Cao | Dùng `collect_all('webview')`, `collect_all('pythonnet')`, `collect_all('clr_loader')` trong `build_exe.spec` và kiểm thử thực tế file `.exe` đã build trước khi tạo file Setup. |
 | 4 | **Rò rỉ khóa riêng (`private_key`) trong `service_account.json`** | Cao | Không bao giờ nhúng `service_account.json` vào mã nguồn, Git (`.gitignore`) hay vào trong file `.exe`; chỉ lưu cục bộ trong `<data_dir>` hoặc cho phép người dùng tự đặt cạnh `Setup_ThuyVanDaiNinh.exe` lúc cài máy mới. |
-| 5 | **Lệch đường dẫn Autostart khi chuyển thư mục hoặc cài vào ổ `C:\`** | Trung bình | `windows_autostart.py` tự đối chiếu giá trị Registry với `get_target_command()` hiện tại và đồng bộ lại; Setup Wizard đăng ký chính xác `"C:\...\ThuyVanDaiNinh.exe" --minimized`. |
+| 5 | **Lệch đường dẫn Autostart khi chuyển thư mục hoặc cài vào ổ `C:\`** | Trung bình | `windows_autostart.py` tự đối chiếu giá trị Registry với `get_target_command()` hiện tại và đồng bộ lại; Inno Setup đăng ký chính xác `"C:\...\ThuyVanDaiNinh.exe" --minimized`. |
+
+---
+
+## Trạng thái bàn giao phiên gần nhất
+
+- **Đã hoàn thành (`v2.3.2`, commit `a0af7b4`):** Phát hành GitHub Release `https://github.com/thanhbb86/thuyvan_daininh/releases/tag/v2.3.2` và cài đặt thành công lên `C:\ThuyVanDaiNinh\` (chữ ký số `Valid` + timestamp DigiCert).
+- **Kiến trúc hiện tại:** Gỡ bỏ hoàn toàn `pandas`/`numpy`/`tkinter` (dùng thuần `openpyxl` + `csv`), chuyển bộ cài sang **Inno Setup 6** (`ThuyVanDaiNinh_Setup_v2.3.2.exe`, 198 tệp / 25.3 MB) kèm tự ký số nội bộ SHA-256 (`installer/sign_tool.ps1` + `certs/Cai_Chung_Chi_Noi_Bo.bat`), thêm Single-Instance IPC (`single_instance.py`).
+- **Lỗi vừa vá & kiểm thử PASS:** Khắc phục lỗi không bật được chế độ Tự động trên máy chậm/mới cài (`double bindEvents` trong `ui/app.js` + lưu/khôi phục `auto_sync_enabled` trong `gui.py`), bổ sung `#io-confirm-backdrop`, và chuyển trình cập nhật tại chỗ (`updater.py` + skill `github-auto-updater`) sang `.bat` thuần (`CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` + `stdin=DEVNULL`) vượt qua test E2E dưới `pythonw.exe`.
+- **Dọn dẹp workspace:** Đã xóa 137.36 MB rác build/bộ cài cũ và 7 script đời cũ (`installer/setup_wizard.py`, `installer/uninstaller.py`, `Khoi_Dong_An.vbs`, 4 tệp `.bat` dev).
+- **Trạng thái Git local:** Các thay đổi dọn dẹp 7 tệp cũ, `release.ps1`, `gui.py`, `PLAN.md`, `GEMINI.md` đang ở local (chưa commit/push).
+- **Bước tiếp theo ưu tiên:** (1) Chạy `/push` để đồng bộ bản dọn dẹp lên nhánh `main`; (2) Cài đè `ThuyVanDaiNinh_Setup_v2.3.2.exe` 1 lần trên máy tính khác và kiểm chứng nút Tự động + 1-click Auto-Update cho các bản về sau.

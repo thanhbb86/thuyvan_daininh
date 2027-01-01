@@ -9,6 +9,13 @@
     autoRunning: false,
     currentDate: "",
     currentRecords: [],
+    activeSource: "EVN",
+    sourceRecords: { EVN: [], TTVN: [], TDVN: [] },
+    sourceStatus: {
+      EVN: { status: "idle", message: "Chưa tải", count: 0 },
+      TTVN: { status: "idle", message: "Chưa tải", count: 0 },
+      TDVN: { status: "idle", message: "Chưa tải", count: 0 },
+    },
     logs: [],
     busy: false,
     lastUpdateInfo: null,
@@ -91,105 +98,260 @@
   }
 
   // =========================================================================
-  // Rendering: Hourly Table + KPI + 3 Key Hours
+  // Rendering: 3-Source Status Badges + Active Source Table + KPI + Key Hours
   // =========================================================================
-  function renderHourlyData(records, dateStr) {
-    state.currentRecords = Array.isArray(records) ? records : [];
+  function renderSourceStatus(statusObj) {
+    if (!statusObj) return;
+    state.sourceStatus = statusObj;
+    const mapBadge = {
+      ok: "io-badge-green",
+      warn: "io-badge-orange",
+      err: "io-badge-danger",
+      idle: "io-badge-blue",
+    };
+    [
+      ["EVN", "src-badge-evn", "src-badge-evn-text"],
+      ["TTVN", "src-badge-ttvn", "src-badge-ttvn-text"],
+      ["TDVN", "src-badge-tdvn", "src-badge-tdvn-text"],
+    ].forEach(([key, badgeId, textId]) => {
+      const info = statusObj[key] || { status: "idle", message: "Chưa tải", count: 0 };
+      const el = $(badgeId);
+      const txt = $(textId);
+      if (!el || !txt) return;
+      const cls = mapBadge[info.status] || "io-badge-blue";
+      el.className = `io-badge ${cls} tv-src-badge`;
+      el.title = info.message || key;
+      const maxSlots = key === "TDVN" ? 4 : 24;
+      const stateWord =
+        info.status === "ok"
+          ? `${info.count || 0}/${maxSlots}`
+          : info.status === "warn"
+            ? "Trống/Chờ"
+            : info.status === "err"
+              ? "Lỗi"
+              : "--";
+      txt.textContent = `${key}: ${stateWord}`;
+    });
+  }
+
+  function setActiveSourceTab(src) {
+    if (!["EVN", "TTVN", "TDVN"].includes(src)) return;
+    state.activeSource = src;
+    document.querySelectorAll(".tv-src-btn[data-source-tab]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.sourceTab === src);
+    });
+    renderActiveSourceTable(state.currentDate);
+  }
+
+  function renderActiveSourceTable(dateStr) {
+    const src = state.activeSource || "EVN";
+    const records = Array.isArray(state.sourceRecords[src]) ? state.sourceRecords[src] : [];
     const dStr = dateStr || $("input-date").value.trim() || todayStr();
     state.currentDate = dStr;
     if ($("input-date").value.trim() !== dStr) {
       $("input-date").value = dStr;
     }
 
-    const byHour = {};
-    let latestRec = null;
-    let latestHour = -1;
-
-    for (const r of state.currentRecords) {
-      const t = String(r.gio_yeu_cau || "");
-      const m = t.match(/(\d{1,2}):\d{2}/);
-      if (!m) continue;
-      let h = parseInt(m[1], 10);
-      if (h === 0 && !t.startsWith(dStr)) h = 24;
-      if (h >= 1 && h <= 24) {
-        byHour[h] = r;
-        if (r.Htl !== null && r.Htl !== undefined && h >= latestHour) {
-          latestHour = h;
-          latestRec = r;
-        }
-      }
-    }
-
+    const thead = $("thead-hourly");
     const tbody = $("tbody-hourly");
-    const rowsHtml = [];
+    let latestRec = null;
     let validCount = 0;
 
-    for (let h = 1; h <= 24; h++) {
-      const hh = String(h).padStart(2, "0");
-      const timeLabel = `${dStr} ${hh}:00`;
-      const isKey = h === 7 || h === 16 || h === 24;
-      const r = byHour[h];
-      const hasVal = r && r.Htl !== null && r.Htl !== undefined;
-      if (hasVal) validCount++;
+    if (src === "TDVN") {
+      if (thead) {
+        thead.innerHTML = `
+          <tr>
+            <th class="col-time">Thời gian quan trắc (TDVN)</th>
+            <th>Htl (m)</th>
+            <th>Hdbt (m)</th>
+            <th>Hc (m)</th>
+            <th>Qve (m³/s)</th>
+            <th>Dung tích (tr.m³)</th>
+            <th>Lượng mưa (mm)</th>
+          </tr>
+        `;
+      }
+      const fixedHours = ["01:00", "07:00", "13:00", "19:00"];
+      const byHour = {};
+      for (const r of records) {
+        const t = String(r.gio_yeu_cau || "").trim();
+        const parts = t.split(" ");
+        if (parts.length === 2 && parts[0] === dStr) {
+          byHour[parts[1]] = r;
+          if (r.Htl !== null && r.Htl !== undefined) {
+            latestRec = r;
+          }
+        }
+      }
 
-      const keyTag = isKey ? '<span class="tv-key-tag">Lưu trữ</span>' : "";
-      const trClass = [
-        isKey ? "is-key-hour" : "",
-        !hasVal ? "is-empty-row" : "",
-      ].filter(Boolean).join(" ");
+      const rowsHtml = [];
+      for (const hh of fixedHours) {
+        const r = byHour[hh];
+        const hasVal = r && (r.Htl !== null && r.Htl !== undefined);
+        if (hasVal) validCount++;
+        const isKey = hh === "07:00" || hh === "13:00";
+        const keyTag =
+          hh === "07:00"
+            ? '<span class="tv-key-tag">07h gốc</span>'
+            : hh === "13:00"
+              ? '<span class="tv-key-tag">Dự phòng 16h</span>'
+              : "";
+        const trClass = [isKey ? "is-key-hour" : "", !hasVal ? "is-empty-row" : ""].filter(Boolean).join(" ");
+        rowsHtml.push(`
+          <tr class="${trClass}">
+            <td class="col-time">${escapeHtml(`${dStr} ${hh}`)}${keyTag}</td>
+            <td>${hasVal ? fmtNum(r.Htl) : "—"}</td>
+            <td>${hasVal ? fmtNum(r.Hdbt) : "—"}</td>
+            <td>${hasVal ? fmtNum(r.Hc) : "—"}</td>
+            <td>${hasVal ? fmtNum(r.Qve) : "—"}</td>
+            <td>${hasVal ? fmtNum(r.DungTich) : "—"}</td>
+            <td>${hasVal ? fmtNum(r.LuongMua) : "—"}</td>
+          </tr>
+        `);
+      }
+      tbody.innerHTML = rowsHtml.join("");
 
-      rowsHtml.push(`
-        <tr class="${trClass}">
-          <td class="col-time">${escapeHtml(timeLabel)}${keyTag}</td>
-          <td>${hasVal ? fmtNum(r.Htl) : "—"}</td>
-          <td>${hasVal ? fmtNum(r.Hdbt) : "—"}</td>
-          <td>${hasVal ? fmtNum(r.Hc) : "—"}</td>
-          <td>${hasVal ? fmtNum(r.Qve) : "—"}</td>
-          <td>${hasVal ? fmtNum(r.Qx) : "—"}</td>
-          <td>${hasVal ? fmtNum(r.Qxt) : "—"}</td>
-          <td>${hasVal ? fmtNum(r.Qxm) : "—"}</td>
-          <td class="col-center">${hasVal ? (r.Ncxs ?? 0) : "—"}</td>
-          <td class="col-center">${hasVal ? (r.Ncxm ?? 0) : "—"}</td>
-        </tr>
-      `);
-    }
-    tbody.innerHTML = rowsHtml.join("");
-
-    // KPI Update
-    if (latestRec) {
-      $("kpi-htl").innerHTML = `${fmtNum(latestRec.Htl)} <small>m</small>`;
-      $("kpi-htl-sub").textContent = `Mốc ${latestRec.gio_yeu_cau}`;
-      $("kpi-qve").innerHTML = `${fmtNum(latestRec.Qve)} <small>m³/s</small>`;
-      $("kpi-qve-sub").textContent = `Hdbt: ${fmtNum(latestRec.Hdbt)}m | Hc: ${fmtNum(latestRec.Hc)}m`;
-      $("kpi-qx").innerHTML = `${fmtNum(latestRec.Qx)} <small>m³/s</small>`;
-      $("kpi-qx-sub").textContent = `Tràn: ${fmtNum(latestRec.Qxt)} | Nhà máy: ${fmtNum(latestRec.Qxm)}`;
+      if (latestRec) {
+        $("kpi-htl").innerHTML = `${fmtNum(latestRec.Htl)} <small>m</small>`;
+        $("kpi-htl-sub").textContent = `TDVN • ${latestRec.gio_yeu_cau}`;
+        $("kpi-qve").innerHTML = `${fmtNum(latestRec.Qve)} <small>m³/s</small>`;
+        $("kpi-qve-sub").textContent = `Hdbt: ${fmtNum(latestRec.Hdbt)}m | Hc: ${fmtNum(latestRec.Hc)}m`;
+        $("kpi-qx").innerHTML = `${fmtNum(latestRec.DungTich)} <small>tr.m³</small>`;
+        $("kpi-qx-sub").textContent = `Dung tích hồ • Mưa: ${fmtNum(latestRec.LuongMua)} mm`;
+      } else {
+        $("kpi-htl").innerHTML = `-- <small>m</small>`;
+        $("kpi-htl-sub").textContent = "TDVN chưa có số liệu";
+        $("kpi-qve").innerHTML = `-- <small>m³/s</small>`;
+        $("kpi-qve-sub").textContent = "Mốc mới nhất";
+        $("kpi-qx").innerHTML = `-- <small>tr.m³</small>`;
+        $("kpi-qx-sub").textContent = "Dung tích hồ";
+      }
+      $("kpi-coverage").innerHTML = `${validCount} / 4 <small>mốc</small>`;
+      $("kpi-progress-bar").style.width = `${Math.round((validCount / 4) * 100)}%`;
     } else {
-      $("kpi-htl").innerHTML = `-- <small>m</small>`;
-      $("kpi-htl-sub").textContent = "Chưa có số liệu";
-      $("kpi-qve").innerHTML = `-- <small>m³/s</small>`;
-      $("kpi-qve-sub").textContent = "Mốc mới nhất";
-      $("kpi-qx").innerHTML = `-- <small>m³/s</small>`;
-      $("kpi-qx-sub").textContent = "Tràn: -- | Nhà máy: --";
+      if (thead) {
+        thead.innerHTML = `
+          <tr>
+            <th class="col-time">Thời gian quan trắc (${src})</th>
+            <th>Htl (m)</th>
+            <th>Hdbt (m)</th>
+            <th>Hc (m)</th>
+            <th>Qve (m³/s)</th>
+            <th>ΣQx (m³/s)</th>
+            <th>Qxt (m³/s)</th>
+            <th>Qxm (m³/s)</th>
+            <th class="col-center">Xả sâu</th>
+            <th class="col-center">Xả mặt</th>
+          </tr>
+        `;
+      }
+      const byHour = {};
+      let latestHour = -1;
+      for (const r of records) {
+        const t = String(r.gio_yeu_cau || "");
+        const m = t.match(/(\d{1,2}):\d{2}/);
+        if (!m) continue;
+        let h = parseInt(m[1], 10);
+        if (h === 0 && !t.startsWith(dStr)) h = 24;
+        if (h >= 1 && h <= 24) {
+          byHour[h] = r;
+          if (r.Htl !== null && r.Htl !== undefined && h >= latestHour) {
+            latestHour = h;
+            latestRec = r;
+          }
+        }
+      }
+
+      const rowsHtml = [];
+      for (let h = 1; h <= 24; h++) {
+        const hh = String(h).padStart(2, "0");
+        const timeLabel = `${dStr} ${hh}:00`;
+        const isKey = h === 7 || h === 16 || h === 24;
+        const r = byHour[h];
+        const hasVal = r && r.Htl !== null && r.Htl !== undefined;
+        if (hasVal) validCount++;
+
+        const keyTag = isKey ? '<span class="tv-key-tag">Lưu trữ</span>' : "";
+        const trClass = [isKey ? "is-key-hour" : "", !hasVal ? "is-empty-row" : ""].filter(Boolean).join(" ");
+
+        rowsHtml.push(`
+          <tr class="${trClass}">
+            <td class="col-time">${escapeHtml(timeLabel)}${keyTag}</td>
+            <td>${hasVal ? fmtNum(r.Htl) : "—"}</td>
+            <td>${hasVal ? fmtNum(r.Hdbt) : "—"}</td>
+            <td>${hasVal ? fmtNum(r.Hc) : "—"}</td>
+            <td>${hasVal ? fmtNum(r.Qve) : "—"}</td>
+            <td>${hasVal ? fmtNum(r.Qx) : "—"}</td>
+            <td>${hasVal ? fmtNum(r.Qxt) : "—"}</td>
+            <td>${hasVal ? fmtNum(r.Qxm) : "—"}</td>
+            <td class="col-center">${hasVal ? (r.Ncxs ?? 0) : "—"}</td>
+            <td class="col-center">${hasVal ? (r.Ncxm ?? 0) : "—"}</td>
+          </tr>
+        `);
+      }
+      tbody.innerHTML = rowsHtml.join("");
+
+      if (latestRec) {
+        $("kpi-htl").innerHTML = `${fmtNum(latestRec.Htl)} <small>m</small>`;
+        $("kpi-htl-sub").textContent = `${src} • ${latestRec.gio_yeu_cau}`;
+        $("kpi-qve").innerHTML = `${fmtNum(latestRec.Qve)} <small>m³/s</small>`;
+        $("kpi-qve-sub").textContent = `Hdbt: ${fmtNum(latestRec.Hdbt)}m | Hc: ${fmtNum(latestRec.Hc)}m`;
+        $("kpi-qx").innerHTML = `${fmtNum(latestRec.Qx)} <small>m³/s</small>`;
+        $("kpi-qx-sub").textContent = `Tràn: ${fmtNum(latestRec.Qxt)} | Nhà máy: ${fmtNum(latestRec.Qxm)}`;
+      } else {
+        $("kpi-htl").innerHTML = `-- <small>m</small>`;
+        $("kpi-htl-sub").textContent = `${src} chưa có số liệu`;
+        $("kpi-qve").innerHTML = `-- <small>m³/s</small>`;
+        $("kpi-qve-sub").textContent = "Mốc mới nhất";
+        $("kpi-qx").innerHTML = `-- <small>m³/s</small>`;
+        $("kpi-qx-sub").textContent = "Tràn: -- | Nhà máy: --";
+      }
+
+      $("kpi-coverage").innerHTML = `${validCount} / 24 <small>giờ</small>`;
+      $("kpi-progress-bar").style.width = `${Math.round((validCount / 24) * 100)}%`;
     }
 
-    $("kpi-coverage").innerHTML = `${validCount} / 24 <small>giờ</small>`;
-    $("kpi-progress-bar").style.width = `${Math.round((validCount / 24) * 100)}%`;
+    // 3 Key Hours Preview on Archive tab (uu tien EVN -> TTVN -> TDVN)
+    const indexRecs = (recs) => {
+      const m = {};
+      for (const r of recs || []) {
+        const parts = String(r.gio_yeu_cau || "").trim().split(" ");
+        if (parts.length === 2 && parts[0] === dStr && r.Htl !== null && r.Htl !== undefined) {
+          m[parts[1]] = r;
+        }
+      }
+      return m;
+    };
+    const evnM = indexRecs(state.sourceRecords.EVN);
+    const ttvnM = indexRecs(state.sourceRecords.TTVN);
+    const tdvnM = indexRecs(state.sourceRecords.TDVN);
 
-    // 3 Key Hours Preview on Archive tab
-    [
-      [7, "kh-07"],
-      [16, "kh-16"],
-      [24, "kh-24"],
-    ].forEach(([h, elId]) => {
-      const r = byHour[h];
+    const pickSlot = (cands) => {
+      for (const [rec, tag] of cands) {
+        if (rec) return { rec, tag };
+      }
+      return null;
+    };
+    const slots = [
+      ["kh-07", "07:00", pickSlot([[evnM["07:00"], "EVN"], [ttvnM["07:00"], "TTVN"], [tdvnM["07:00"], "TDVN"]])],
+      ["kh-16", "16:00", pickSlot([[evnM["16:00"], "EVN"], [ttvnM["16:00"], "TTVN"], [ttvnM["13:00"], "TTVN 13h"], [tdvnM["13:00"], "TDVN 13h"]])],
+      ["kh-24", "24:00", pickSlot([[evnM["24:00"], "EVN"], [ttvnM["24:00"], "TTVN"]])],
+    ];
+    slots.forEach(([elId, hh, hit]) => {
       const el = $(elId);
       if (!el) return;
-      if (r && r.Htl !== null && r.Htl !== undefined) {
-        el.textContent = `Ngày ${dStr} • Htl: ${fmtNum(r.Htl)} m | Qve: ${fmtNum(r.Qve)} m³/s`;
+      if (hit) {
+        el.textContent = `Ngày ${dStr} [${hit.tag}] • Htl: ${fmtNum(hit.rec.Htl)} m | Qve: ${fmtNum(hit.rec.Qve)} m³/s`;
       } else {
-        el.textContent = `Ngày ${dStr} • Chưa có số liệu mốc ${String(h).padStart(2, "0")}:00`;
+        el.textContent = `Ngày ${dStr} • Chưa có số liệu mốc ${hh}`;
       }
     });
+  }
+
+  function renderHourlyData(records, dateStr) {
+    state.currentRecords = Array.isArray(records) ? records : [];
+    state.sourceRecords.EVN = state.currentRecords;
+    renderActiveSourceTable(dateStr);
   }
 
   // =========================================================================
@@ -288,6 +450,19 @@
     $("cfg-url").value = cfg.spreadsheet_url || "";
     $("cfg-sheet-name").value = cfg.sheet_name || "daininh";
     $("cfg-archive-name").value = cfg.archive_sheet_name || "data_daininh";
+    if ($("cfg-ttvn-sheet")) $("cfg-ttvn-sheet").value = cfg.ttvn_sheet_name || "daininh_thoitietvn";
+    if ($("cfg-tdvn-sheet")) $("cfg-tdvn-sheet").value = cfg.tdvn_sheet_name || "daininh_thuydienvn";
+    if ($("sw-tdvn-enabled")) {
+      const tdOn = cfg.tdvn_enabled !== false;
+      $("sw-tdvn-enabled").checked = tdOn;
+      if ($("tdvn-card-badge")) {
+        $("tdvn-card-badge").className = `io-badge ${tdOn ? "io-badge-green" : "io-badge-orange"}`;
+        $("tdvn-card-badge").textContent = tdOn ? "Đang bật" : "Đang tắt";
+      }
+    }
+    if ($("cfg-tdvn-uuid")) $("cfg-tdvn-uuid").value = cfg.tdvn_uuid || "401a1c7d-54f7-4c18-a50f-8bd9439d0388";
+    if ($("cfg-tdvn-user")) $("cfg-tdvn-user").value = cfg.tdvn_username || "";
+    if ($("cfg-tdvn-pass")) $("cfg-tdvn-pass").value = cfg.tdvn_password || "";
     $("lbl-archive-sheet-title").textContent = cfg.archive_sheet_name || "data_daininh";
 
     const resVal = `${cfg.reservoir_id || 45}|${cfg.reservoir_name || "Đại Ninh"}`;
@@ -396,6 +571,41 @@
     onDataUpdated(records, dateStr) {
       renderHourlyData(records, dateStr);
     },
+    onMultiSourceUpdated(payload) {
+      if (!payload) return;
+      if (payload.sources) {
+        state.sourceRecords = {
+          EVN: Array.isArray(payload.sources.EVN) ? payload.sources.EVN : [],
+          TTVN: Array.isArray(payload.sources.TTVN) ? payload.sources.TTVN : [],
+          TDVN: Array.isArray(payload.sources.TDVN) ? payload.sources.TDVN : [],
+        };
+        state.currentRecords = state.sourceRecords.EVN;
+      }
+      if (payload.status) {
+        renderSourceStatus(payload.status);
+      }
+      renderActiveSourceTable(payload.date || state.currentDate);
+    },
+    onTdvnTestResult(res) {
+      const stEl = $("tdvn-status-text");
+      const badge = $("tdvn-card-badge");
+      if (!stEl) return;
+      if (res && res.ok) {
+        stEl.className = "tv-upd-status-text is-ok";
+        stEl.textContent = `Kết nối thành công (${res.username}) • Hồ ${res.reservoir_name || "Đại Ninh"} | Mới nhất: ${res.latest_time || "--"} (Htl: ${fmtNum(res.latest_htl)} m).`;
+        if (badge) {
+          badge.className = "io-badge io-badge-green";
+          badge.textContent = "Đã xác minh";
+        }
+      } else {
+        stEl.className = "tv-upd-status-text is-err";
+        stEl.textContent = (res && res.error) || "Đăng nhập thuydienvietnam.vn thất bại.";
+        if (badge) {
+          badge.className = "io-badge io-badge-danger";
+          badge.textContent = "Lỗi đăng nhập";
+        }
+      }
+    },
     onServiceAccountStatus(st) {
       renderServiceAccountStatus(st);
     },
@@ -447,6 +657,10 @@
   function bindEvents() {
     document.querySelectorAll(".io-rail-item[data-nav]").forEach((btn) => {
       btn.addEventListener("click", () => switchView(btn.dataset.nav));
+    });
+
+    document.querySelectorAll(".tv-src-btn[data-source-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => setActiveSourceTab(btn.dataset.sourceTab));
     });
 
     $("btn-theme-toggle").addEventListener("click", onToggleTheme);
@@ -648,6 +862,8 @@
         spreadsheet_url: $("cfg-url").value.trim(),
         sheet_name: $("cfg-sheet-name").value.trim() || "daininh",
         archive_sheet_name: $("cfg-archive-name").value.trim() || "data_daininh",
+        ttvn_sheet_name: ($("cfg-ttvn-sheet") ? $("cfg-ttvn-sheet").value.trim() : "") || "daininh_thoitietvn",
+        tdvn_sheet_name: ($("cfg-tdvn-sheet") ? $("cfg-tdvn-sheet").value.trim() : "") || "daininh_thuydienvn",
         reservoir_id: parseInt(resId, 10) || 45,
         reservoir_name: resName || "Đại Ninh",
       };
@@ -659,6 +875,65 @@
         IObitUI.toast((res && res.error) || "Không thể lưu cấu hình", { type: "danger" });
       }
     });
+
+    // Settings: TDVN Backup Source Actions
+    const getTdvnPayload = () => ({
+      tdvn_enabled: $("sw-tdvn-enabled") ? $("sw-tdvn-enabled").checked : true,
+      tdvn_uuid: ($("cfg-tdvn-uuid") ? $("cfg-tdvn-uuid").value.trim() : "") || "401a1c7d-54f7-4c18-a50f-8bd9439d0388",
+      tdvn_username: $("cfg-tdvn-user") ? $("cfg-tdvn-user").value.trim() : "",
+      tdvn_password: $("cfg-tdvn-pass") ? $("cfg-tdvn-pass").value : "",
+      tdvn_sheet_name: ($("cfg-tdvn-sheet") ? $("cfg-tdvn-sheet").value.trim() : "") || "daininh_thuydienvn",
+    });
+
+    if ($("btn-toggle-tdvn-pass")) {
+      $("btn-toggle-tdvn-pass").addEventListener("click", () => {
+        const inp = $("cfg-tdvn-pass");
+        const btn = $("btn-toggle-tdvn-pass");
+        if (!inp || !btn) return;
+        const isPwd = inp.type === "password";
+        inp.type = isPwd ? "text" : "password";
+        btn.textContent = isPwd ? "Ẩn" : "Hiện";
+      });
+    }
+
+    if ($("sw-tdvn-enabled")) {
+      $("sw-tdvn-enabled").addEventListener("change", async () => {
+        if (!hasApi()) return;
+        const res = await window.pywebview.api.save_tdvn_settings(getTdvnPayload());
+        if (res && res.ok) {
+          applyConfigToUI(res.config);
+          IObitUI.toast(
+            res.config.tdvn_enabled ? "Đã BẬT nguồn dự phòng TDVN" : "Đã TẮT nguồn dự phòng TDVN",
+            { type: "success" }
+          );
+        }
+      });
+    }
+
+    if ($("btn-save-tdvn")) {
+      $("btn-save-tdvn").addEventListener("click", async () => {
+        if (!hasApi()) return;
+        const res = await window.pywebview.api.save_tdvn_settings(getTdvnPayload());
+        if (res && res.ok) {
+          applyConfigToUI(res.config);
+          IObitUI.toast("Đã lưu cấu hình nguồn dự phòng thuydienvietnam.vn!", { type: "success" });
+        } else {
+          IObitUI.toast((res && res.error) || "Không thể lưu cấu hình TDVN", { type: "danger" });
+        }
+      });
+    }
+
+    if ($("btn-test-tdvn")) {
+      $("btn-test-tdvn").addEventListener("click", async () => {
+        if (!hasApi()) return;
+        const stEl = $("tdvn-status-text");
+        if (stEl) {
+          stEl.className = "tv-upd-status-text is-warn";
+          stEl.textContent = "Đang kiểm tra đăng nhập thuydienvietnam.vn...";
+        }
+        await window.pywebview.api.test_tdvn_login(getTdvnPayload());
+      });
+    }
 
     // Settings: Service Account Actions
     $("btn-copy-sa-email").addEventListener("click", async () => {
@@ -789,6 +1064,12 @@
         renderBuildInfo(boot.build_info, boot.install_dir);
         renderServiceAccountStatus(boot.service_account);
         renderAutoSyncState(boot.auto_sync_running);
+        if (boot.source_records) {
+          state.sourceRecords = boot.source_records;
+        }
+        if (boot.source_status) {
+          renderSourceStatus(boot.source_status);
+        }
         if (Array.isArray(boot.logs)) {
           boot.logs.forEach((l) => appendLog(l.ts, l.msg, l.level));
         }
