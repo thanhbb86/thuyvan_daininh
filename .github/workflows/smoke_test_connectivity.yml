@@ -1,0 +1,129 @@
+name: Smoke Test EVN & TDVN Connectivity
+
+on:
+  workflow_dispatch:
+
+jobs:
+  connectivity-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TZ: Asia/Ho_Chi_Minh
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install minimal dependencies
+        run: python -m pip install --upgrade pip && pip install requests
+
+      - name: Run EVN & TDVN connectivity smoke test
+        run: |
+          python - <<'PY'
+          import json
+          import time
+          from datetime import datetime, timedelta
+          from zoneinfo import ZoneInfo
+          import requests
+          import urllib3
+
+          urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+          vn_now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+          print(f"=== Runner VN Time: {vn_now.strftime('%d/%m/%Y %H:%M:%S %Z')} ===")
+
+          # Check runner public IP / region (informational)
+          try:
+              ip_res = requests.get("https://ipinfo.io/json", timeout=8)
+              if ip_res.status_code == 200:
+                  info = ip_res.json()
+                  print(f"Runner Location: {info.get('country')} / {info.get('region')} / {info.get('org')}")
+          except Exception as e:
+              print(f"Runner Location check skipped: {e}")
+
+          # ------------------------------------------------------------------
+          # TEST 1: EVN (hochuathuydien.evn.com.vn) using real DaiNinhCrawler
+          # ------------------------------------------------------------------
+          print("\n--- [TEST 1] EVN: hochuathuydien.evn.com.vn ---")
+          evn_ok = False
+          try:
+              from crawler import DaiNinhCrawler
+              crawler = DaiNinhCrawler(reservoir_id=45, reservoir_name="Đại Ninh", timeout=15, retries=2)
+              # 1a. Try crawl_latest() directly (no td param)
+              t0 = time.perf_counter()
+              latest = crawler.crawl_latest()
+              ms0 = int((time.perf_counter() - t0) * 1000)
+              print(f"  EVN crawl_latest() -> {ms0} ms | record={latest}")
+              if latest and latest.get("Htl") is not None:
+                  evn_ok = True
+
+              # 1b. Query up to 3 recent hours in VN timezone via crawl_hour()
+              for offset in (0, 1, 2):
+                  dt = vn_now - timedelta(hours=offset)
+                  d_str = dt.strftime("%d/%m/%Y")
+                  h_str = f"{dt.hour:02d}:00"
+                  if h_str == "00:00":
+                      prev = dt - timedelta(days=1)
+                      d_str = prev.strftime("%d/%m/%Y")
+                      h_str = "24:00"
+                  t1 = time.perf_counter()
+                  rec = crawler.crawl_hour(d_str, h_str)
+                  ms1 = int((time.perf_counter() - t1) * 1000)
+                  has_val = bool(rec and rec.get("Htl") is not None)
+                  err = rec.get("error") if isinstance(rec, dict) else None
+                  print(f"  EVN crawl_hour({d_str} {h_str}) -> {ms1} ms | has_val={has_val} | err={err}")
+                  if has_val:
+                      print(f"  Sample EVN data: Htl={rec.get('Htl')}, Qve={rec.get('Qve')}, Qx={rec.get('Qx')}, Qxm={rec.get('Qxm')}")
+                      evn_ok = True
+                      break
+          except Exception as e:
+              print(f"  EVN ERROR: {type(e).__name__}: {e}")
+
+          # ------------------------------------------------------------------
+          # TEST 2: TDVN (thuydienvietnam.vn) reachability & JAX-RS endpoint
+          # ------------------------------------------------------------------
+          print("\n--- [TEST 2] TDVN: thuydienvietnam.vn ---")
+          tdvn_ok = False
+          headers = {
+              "User-Agent": (
+                  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                  "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+              ),
+              "Origin": "https://thuydienvietnam.vn",
+              "Referer": "https://thuydienvietnam.vn/index.html",
+              "X-Requested-With": "XMLHttpRequest",
+          }
+          try:
+              t0 = time.perf_counter()
+              r_home = requests.get("https://thuydienvietnam.vn/index.html", headers=headers, verify=False, timeout=15)
+              ms_home = int((time.perf_counter() - t0) * 1000)
+              print(f"  GET /index.html -> HTTP {r_home.status_code} ({ms_home} ms, {len(r_home.content)} bytes)")
+
+              t1 = time.perf_counter()
+              r_auth = requests.post(
+                  "https://thuydienvietnam.vn/jaxrs/login/authenticate",
+                  data={"username": "__connectivity_probe__", "password": "__probe__"},
+                  headers=headers,
+                  verify=False,
+                  timeout=15,
+              )
+              ms_auth = int((time.perf_counter() - t1) * 1000)
+              snippet = r_auth.text[:160].replace("\n", " ").strip()
+              print(f"  POST /jaxrs/login/authenticate -> HTTP {r_auth.status_code} ({ms_auth} ms) | body: {snippet}")
+              # Reaching JAX-RS without timeout or Cloudflare/WAF 403/52x proves network access
+              if r_home.status_code == 200 and r_auth.status_code in (200, 400, 401):
+                  tdvn_ok = True
+          except Exception as e:
+              print(f"  TDVN ERROR: {type(e).__name__}: {e}")
+
+          print("\n=== SUMMARY ===")
+          print(f"EVN_REACHABLE={evn_ok}")
+          print(f"TDVN_REACHABLE={tdvn_ok}")
+          if not (evn_ok and tdvn_ok):
+              raise SystemExit(1)
+          PY
