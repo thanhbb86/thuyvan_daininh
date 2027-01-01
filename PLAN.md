@@ -1,8 +1,8 @@
 # PLAN.md — KẾ HOẠCH TỔNG THỂ & NÂNG CẤP DỰ ÁN THỦY VĂN ĐẠI NINH
 
 > **Vị trí thư mục gốc (Workspace Root):** `E:\cac ung dung tu dong cua BC TC\upgrade\thuy_dien_dai_ninh`  
-> **Loại dự án:** Trường hợp C — Hệ thống Hybrid (Desktop Windows + Online Web/Actions 24/7 + Supabase)  
-> **Ngày cập nhật:** 01/01/2027 (Chuẩn bị v3.0.0 — Online 24/7)
+> **Loại dự án:** Trường hợp A — Ứng dụng Máy tính (Desktop App — Windows)  
+> **Ngày cập nhật:** 01/01/2027 (v2.4.2)
 
 ---
 
@@ -33,16 +33,7 @@ Xây dựng, nâng cấp và đóng gói ứng dụng Desktop chạy ổn địn
    - Mục **Cài đặt Google Service Account**: Nhập file `service_account.json`, dán JSON thủ công, hiển thị `client_email` + nút **Copy Email 1-click** để Share quyền Editor trên Google Sheet, nút **Kiểm tra quyền truy cập Sheet**, **Xóa khóa**, và **Hướng dẫn tạo Service Account**.
 5. **Xuất báo cáo & Đóng gói cài đặt:**
    - Xuất Excel (`.xlsx`) và CSV (`.csv` `utf-8-sig`) theo cơ chế Atomic Write vào `<data_dir>/output/`.
-   - Đóng gói ứng dụng bằng PyInstaller (`build_exe.spec`) + Inno Setup 6 (`installer/ThuyVanDaiNinh.iss`) + ký số SHA-256 (`installer/sign_tool.ps1`) + Auto-Updater (`updater.py`).
-6. **Vận hành Online 24/7 không cần cài máy (Giai đoạn G — v3.0.0, 0đ/tháng):**
-   - **Worker chạy ngầm 24/7 (GitHub Actions):** Repo Public không giới hạn phút; lịch cron mỗi 15 phút lệch đầu giờ UTC (`3,18,33,48 * * * *`), ép múi giờ `Asia/Ho_Chi_Minh`, giữ nguyên logic 2 nguồn `EVN + TDVN` và bộ retry thông minh `TdvnScheduleTracker` (`+15p`, `15p×6 → 60p`), đồng bộ song song lên 3 tab Google Sheets (`daininh`, `daininh_thuydienvn`, `data_daininh`) và lưu bản sao vào Supabase.
-   - **Web UI (Render Free + `Dockerfile` portable):** Backend **FastAPI** phục vụ trực tiếp giao diện **IObit UI Kit v16 (`ui/`)** qua lớp cầu nối `ui/web-bridge.js`, khóa toàn bộ trang từ đầu bằng tài khoản/mật khẩu quản trị (`HttpOnly` Session Cookie), ẩn mục Windows-only (System Tray, Autostart, Updater `.exe`), chuyển Xuất Excel/CSV sang tải file trực tiếp qua trình duyệt và tối ưu responsive cho điện thoại.
-   - **Bộ nhớ & Dữ liệu chung (Supabase PostgreSQL Free):** Lưu 4 bảng `app_config` (secrets `service_account.json` & `tdvn_password` mã hóa Fernet/AES bằng `APP_ENCRYPTION_KEY`), `tdvn_schedule_state`, `sync_logs` và `hydrology_hourly` (Web tải bảng 24h tức thì); tự duy trì hoạt động liên tục nhờ cron 15p (không bị tạm dừng sau 7 ngày).
-   - **Acceptance Criteria (Giai đoạn G):**
-     1. Smoke-test GitHub Actions kết nối thành công tới `hochuathuydien.evn.com.vn` và `thuydienvietnam.vn` (không bị chặn IP nước ngoài).
-     2. Cron GitHub Actions chạy ổn định 24/7, ghi đủ 3 tab Google Sheets (giữ nguyên cột `H` & ghi chú cột `I` trên `data_daininh`, cột `K = "Nguồn"` trên `daininh`) và ghi `hydrology_hourly` + `sync_logs` vào Supabase.
-     3. Web UI Render khóa đăng nhập toàn bộ; sau đăng nhập xem bảng 24h tức thì trên máy tính & điện thoại, đồng bộ tay, bù archive, xuất tải file Excel/CSV và chỉnh cấu hình/secrets mã hóa thành công.
-     4. Bản Desktop (`gui.py`) không hồi quy; repo Public không lộ bất kỳ secret/key nào; RLS trên Supabase chặn tuyệt đối `anon`.
+   - Đóng gói ứng dụng bằng PyInstaller (`build_exe.spec`) + tạo bộ cài đặt 1-file `dist_installer/Setup_ThuyVanDaiNinh.exe` cài trực tiếp lên ổ `C:\`.
 
 ---
 
@@ -61,12 +52,6 @@ Xây dựng, nâng cấp và đóng gói ứng dụng Desktop chạy ổn địn
   - Atomic File Write (`.tmp` → `os.replace`) cho `config.json`, `service_account.json`, `.xlsx`, `.csv`.
   - Ép `encoding="utf-8-sig"` cho CSV tiếng Việt, `encoding="utf-8"` cho JSON/log.
   - Không bao giờ nhúng khóa bí mật (`service_account.json`, `credentials.json`, `token.json`) vào trong file `.exe` hay Git; bổ sung `.gitignore`. Hỗ trợ máy mới tự nhập `service_account.json` trong mục Cài đặt (hoặc tự động nhận nếu người dùng đặt kèm file `service_account.json` cùng thư mục với `Setup_ThuyVanDaiNinh.exe` lúc cài đặt).
-- **Ràng buộc tầng Online 24/7 (Hybrid: GitHub Actions + Render Free + Supabase):**
-  - **Tách phụ thuộc Linux/Docker (`requirements-web.txt`):** Không cài `pywebview`, `pystray`, `pywin32` trên container Linux/GitHub Actions; dùng chung 100% lõi `crawler.py`, `backup_sources.py`, `gsheet_sync.py`.
-  - **Múi giờ chuẩn Việt Nam (`Asia/Ho_Chi_Minh`):** Mọi phép tính ngày, mốc `01/07/13/19`, `24:00` và `TdvnScheduleTracker` trên Linux/UTC phải quy đổi tường minh về `UTC+7` (`zoneinfo.ZoneInfo("Asia/Ho_Chi_Minh")`), không phụ thuộc giờ máy chủ UTC.
-  - **Stateless Container & Concurrency:** Không ghi cấu hình/log vào đĩa tạm trên Render/Actions; toàn bộ lưu trên Supabase. Workflow Actions dùng `concurrency` (`cancel-in-progress: false`) tránh 2 lượt cron ghi đè chéo.
-  - **Bảo mật Repo Public:** Bật RLS deny-all cho `anon` trên toàn bộ bảng Supabase; backend/Actions chỉ dùng `SUPABASE_SERVICE_ROLE_KEY`. Các bí mật chỉnh được qua Web UI (`service_account.json`, `tdvn_password`) bắt buộc mã hóa bằng `cryptography.fernet` với `APP_ENCRYPTION_KEY` (chỉ tồn tại trong Render Env Vars & GitHub Secrets). Cookie phiên đăng nhập Web bắt buộc ký HMAC + cờ `HttpOnly`, `SameSite=Lax`, `Secure` (trên HTTPS).
-  - **Biến môi trường bắt buộc (tên biến, không lưu giá trị):** `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `APP_ENCRYPTION_KEY`, `WEB_ADMIN_USER`, `WEB_ADMIN_PASSWORD`, `SESSION_SECRET_KEY`.
 
 ---
 
@@ -103,26 +88,7 @@ E:\cac ung dung tu dong cua BC TC\upgrade\thuy_dien_dai_ninh\
 ├── requirements.txt            # [CẬP NHẬT] Bổ sung pywebview, gỡ phụ thuộc bắt buộc google-auth-oauthlib
 ├── config.json                 # [GIỮ NGUYÊN] Cấu hình runtime mặc định
 ├── app_icon.ico / app_logo.png # [GIỮ NGUYÊN] Tài nguyên thương hiệu
-├── dist_installer/             # [ĐẦU RA BUILD] Chứa bộ cài đặt Desktop (gitignored)
-├── .github/workflows/          # [TẠO MỚI - GIAI ĐOẠN G]
-│   ├── smoke_test_connectivity.yml # [TẠO MỚI] Bước 0: kiểm tra kết nối EVN & TDVN từ IP GitHub Actions
-│   └── auto_sync.yml           # [TẠO MỚI] Cron 24/7 mỗi 15p (:03,:18,:33,:48) gọi online_sync.py
-├── supabase/migrations/        # [TẠO MỚI - GIAI ĐOẠN G]
-│   └── 001_init_online.sql     # [TẠO MỚI] 4 bảng Postgres + RLS khóa anon + index
-├── crypto_utils.py             # [TẠO MỚI] Mã hóa/giải mã Fernet bằng APP_ENCRYPTION_KEY
-├── supabase_store.py           # [TẠO MỚI] Đọc/ghi app_config, tdvn_schedule_state, sync_logs, hydrology_hourly
-├── online_sync.py              # [TẠO MỚI] CLI chạy ngầm 24/7 dùng chung crawler + backup_sources + gsheet_sync
-├── web/                        # [TẠO MỚI - GIAI ĐOẠN G] Backend Web FastAPI (Render / Docker)
-│   ├── __init__.py             # [TẠO MỚI] Package init
-│   ├── auth.py                 # [TẠO MỚI] Đăng nhập Admin (Env Var) + Signed HttpOnly Session Cookie
-│   └── server.py               # [TẠO MỚI] FastAPI REST API + tải Excel/CSV + phục vụ ui/ sau khi đăng nhập
-├── ui/
-│   ├── web-bridge.js           # [TẠO MỚI] Cầu nối ánh xạ window.pywebview.api -> fetch('/api/...') khi chạy trên trình duyệt
-│   └── login.html              # [TẠO MỚI] Màn hình đăng nhập phong cách IObit khóa toàn bộ trang Web
-├── requirements-web.txt        # [TẠO MỚI] Phụ thuộc nhẹ cho Linux/Docker/Actions (FastAPI, uvicorn, cryptography, supabase/httpx...)
-├── Dockerfile                  # [TẠO MỚI] Đóng gói chuẩn chạy trên Render Free / HF Spaces / VPS
-├── .dockerignore               # [TẠO MỚI] Loại trừ rác build, secret, file Windows khi build image
-└── render.yaml                 # [TẠO MỚI] Blueprint cấu hình deploy 1-click lên Render Free
+└── dist_installer/             # [ĐẦU RA BUILD] Chứa file cài đặt cuối cùng Setup_ThuyVanDaiNinh.exe
 ```
 
 ---
@@ -208,53 +174,6 @@ E:\cac ung dung tu dong cua BC TC\upgrade\thuy_dien_dai_ninh\
   - [x] **Task 13 — Cập nhật UI (`ui/index.html`, `ui/app.js`, `ui/app.css`) với badge/switcher `EVN | TDVN` và thẻ cấu hình TDVN trong Cài đặt**
   - [x] **Task 14 — Nghiệm thu, push `main`, phát hành `v2.4.2` & dọn sạch workspace**
 
-### Giai đoạn G — Phiên bản Chạy Online 24/7 (GitHub Actions + Render Free + Supabase, v3.0.0)
-- [ ] **Task 15 — Bước 0 (Gate): Smoke-test kết nối EVN & TDVN từ GitHub Actions**
-  - *Đầu vào:* `crawler.py`, `backup_sources.py`, repo Public `thanhbb86/thuyvan_daininh`.
-  - *Hành động:* Tạo `.github/workflows/smoke_test_connectivity.yml` (`workflow_dispatch`, `TZ=Asia/Ho_Chi_Minh`), chạy kiểm tra thực tế DNS/HTTPS/độ trễ/parsing từ IP GitHub Actions tới `hochuathuydien.evn.com.vn` (bóc dòng thực `Đại Ninh`) và endpoint `thuydienvietnam.vn/jaxrs/login/authenticate` (không lộ secret).
-  - *Tiêu chí hoàn thành:* Cả 2 nguồn phản hồi hợp lệ (không timeout, không WAF/geo-block); ghi nhận độ trễ thực tế trước khi code các task tiếp theo.
-
-- [ ] **Task 16 — Schema Supabase & lớp lưu trữ mã hóa (`001_init_online.sql`, `crypto_utils.py`, `supabase_store.py`, `backup_sources.py`)**
-  - *Đầu vào:* Thiết kế 4 bảng Supabase + `TdvnScheduleTracker` trong `backup_sources.py`.
-  - *Hành động:*
-    1. Viết migration `supabase/migrations/001_init_online.sql` tạo 4 bảng `app_config`, `tdvn_schedule_state`, `sync_logs`, `hydrology_hourly` kèm RLS bật `ENABLE ROW LEVEL SECURITY` chặn tuyệt đối `anon`.
-    2. Bổ sung `to_dict()` / `from_dict()` cho `TdvnScheduleTracker` và chuẩn hóa múi giờ `Asia/Ho_Chi_Minh` trong `crawler.py`/`backup_sources.py` (không ảnh hưởng Windows).
-    3. Tạo `crypto_utils.py` (Fernet/AES với `APP_ENCRYPTION_KEY`) và `supabase_store.py` (REST/PostgREST qua `requests` với `SUPABASE_SERVICE_ROLE_KEY`, timeout `<=15s`, xoay vòng giữ gọn `sync_logs` tối đa 1.000 dòng).
-  - *Tiêu chí hoàn thành:* Unit test mã hóa/giải mã, serialize `TdvnScheduleTracker`, và đọc/ghi thực tế trên Supabase PASS; xác nhận role `anon` không đọc được bảng nào.
-
-- [ ] **Task 17 — Worker chạy ngầm CLI & GitHub Actions 24/7 (`online_sync.py`, `.github/workflows/auto_sync.yml`, `gsheet_sync.py`)**
-  - *Đầu vào:* `crawler.py`, `backup_sources.py`, `gsheet_sync.py`, `supabase_store.py`.
-  - *Hành động:*
-    1. Cho phép `GoogleSheetSync` khởi tạo từ `service_account_info: dict` trong bộ nhớ (bên cạnh file JSON hiện tại để giữ tương thích 100% bản Desktop).
-    2. Tạo `online_sync.py` điều phối 1 chu kỳ đồng bộ chuẩn giờ VN: đọc config + giải mã secrets từ Supabase → kiểm tra `auto_sync_enabled` → cào EVN + kiểm tra `TdvnScheduleTracker` → đồng bộ 3 tab Google Sheets (`daininh`, `daininh_thuydienvn`, `data_daininh`, giữ nguyên cột `H`, ghi chú cột `I`, tự bù `24:00` ngày hôm qua) → lưu bản sao `hydrology_hourly`, state TDVN và `sync_logs` về Supabase.
-    3. Tạo `.github/workflows/auto_sync.yml` với `cron: "3,18,33,48 * * * *"`, `workflow_dispatch`, và `concurrency: { group: thuyvan-auto-sync, cancel-in-progress: false }`.
-  - *Tiêu chí hoàn thành:* Chạy thủ công `workflow_dispatch` trên GitHub Actions thành công, cập nhật chính xác cả 3 tab Google Sheets và 4 bảng Supabase trong `< 60s`.
-
-- [ ] **Task 18 — Backend FastAPI & Xác thực Admin (`web/auth.py`, `web/server.py`, `requirements-web.txt`)**
-  - *Đầu vào:* `gui.py` (`DesktopBridgeAPI`), `supabase_store.py`, `online_sync.py`.
-  - *Hành động:*
-    1. Tạo `web/auth.py`: đăng nhập bằng `WEB_ADMIN_USER` / `WEB_ADMIN_PASSWORD` (so sánh hằng thời gian `hmac.compare_digest`), cấp cookie phiên ký HMAC (`HttpOnly`, `SameSite=Lax`, `Secure`), khóa middleware chặn mọi route API và tài nguyên UI trừ `/login`, `/api/auth/login`, `/health`.
-    2. Tạo `web/server.py` (FastAPI): phơi bày toàn bộ API tương đương `DesktopBridgeAPI` (đọc bảng 24h tức thì từ Supabase hoặc cào tươi, đồng bộ tay, bù khoảng ngày archive, xuất Excel/CSV trả về `StreamingResponse` tải ngay trên trình duyệt, quản lý Service Account & tài khoản TDVN mã hóa Fernet, bật/tắt `auto_sync_enabled`, xem nhật ký 24/7 từ Supabase).
-  - *Tiêu chí hoàn thành:* Truy cập chưa đăng nhập bị chuyển về `/login` (`401` cho API); sau đăng nhập mọi chức năng hoạt động đầy đủ không treo Main Thread.
-
-- [ ] **Task 19 — Cầu nối Frontend IObit & Tối ưu Mobile (`ui/web-bridge.js`, `ui/login.html`, `ui/index.html`, `ui/app.css`, `ui/app.js`)**
-  - *Đầu vào:* Giao diện `ui/` IObit UI Kit v16 hiện có.
-  - *Hành động:*
-    1. Tạo `ui/login.html` theo phong cách IObit Dual-Theme (gọn đẹp trên cả máy tính & điện thoại).
-    2. Tạo `ui/web-bridge.js`: tự nhận diện khi KHÔNG có `pywebview` native để gắn shim `window.pywebview.api` gọi REST API + polling trạng thái/log; thêm class `is-web-mode` trên `<body>` để ẩn các mục chỉ thuộc Windows (nút Cập Nhật `.exe`, System Tray, Khởi động Windows, Mở thư mục) và hiện nút Đăng xuất.
-    3. Bổ sung CSS responsive trong `ui/app.css` (chuyển Left Rail thành thanh điều hướng gọn / cuộn ngang bảng mượt trên màn hình `< 768px`) mà không làm thay đổi bố cục Desktop.
-  - *Tiêu chí hoàn thành:* Mở trên trình duyệt Desktop & Mobile không lỗi JS Console; bản Desktop Windows chạy `gui.py` vẫn giữ nguyên 100% tính năng.
-
-- [ ] **Task 20 — Đóng gói Docker & Triển khai Render Free (`Dockerfile`, `.dockerignore`, `render.yaml`)**
-  - *Đầu vào:* `web/server.py`, `requirements-web.txt`, `ui/`.
-  - *Hành động:* Tạo `Dockerfile` (Python 3.12-slim + `tzdata` + `TZ=Asia/Ho_Chi_Minh`, chạy `uvicorn`), `.dockerignore`, `render.yaml`; kiểm thử build & chạy thực tế; hướng dẫn cấu hình 6 Env Vars trên Render và 3 Secrets trên GitHub Actions.
-  - *Tiêu chí hoàn thành:* Container chạy sạch cổng `$PORT`, endpoint `/health` trả `200 OK`, triển khai lên Render Free hoạt động ổn định.
-
-- [ ] **Task 21 — Nghiệm thu & Bàn giao (v3.0.0)**
-  - *Đầu vào:* Hệ thống Online hoàn chỉnh (GitHub Actions + Render Free + Supabase).
-  - *Hành động:* Kiểm thử E2E theo đủ 4 Acceptance Criteria (đăng nhập Web trên PC & điện thoại, nhập secret mã hóa, cron 24/7 cập nhật 3 tab Google Sheets + Supabase, xuất tải Excel/CSV, kiểm tra hồi quy bản Desktop); rà soát không lộ secret/API key trên repo Public; cập nhật `GEMINI.md` (<=50 dòng) và gợi ý người dùng chạy `/push` lên GitHub.
-  - *Tiêu chí hoàn thành:* Mọi kiểm thử E2E PASS, tắt Auto-Sync trên Desktop để bàn giao chạy chính 24/7 trên hệ thống Online.
-
 ---
 
 ## 5. Rủi ro & Cách phòng tránh
@@ -266,11 +185,6 @@ E:\cac ung dung tu dong cua BC TC\upgrade\thuy_dien_dai_ninh\
 | 3 | **Thiếu DLL của `pywebview` / `pythonnet` trên máy tính đích** | Cao | Dùng `collect_all('webview')`, `collect_all('pythonnet')`, `collect_all('clr_loader')` trong `build_exe.spec` và kiểm thử thực tế file `.exe` đã build trước khi tạo file Setup. |
 | 4 | **Rò rỉ khóa riêng (`private_key`) trong `service_account.json`** | Cao | Không bao giờ nhúng `service_account.json` vào mã nguồn, Git (`.gitignore`) hay vào trong file `.exe`; chỉ lưu cục bộ trong `<data_dir>` hoặc cho phép người dùng tự đặt cạnh `Setup_ThuyVanDaiNinh.exe` lúc cài máy mới. |
 | 5 | **Lệch đường dẫn Autostart khi chuyển thư mục hoặc cài vào ổ `C:\`** | Trung bình | `windows_autostart.py` tự đối chiếu giá trị Registry với `get_target_command()` hiện tại và đồng bộ lại; Inno Setup đăng ký chính xác `"C:\...\ThuyVanDaiNinh.exe" --minimized`. |
-| 6 | **IP nước ngoài (GitHub Actions / Render) bị EVN hoặc TDVN chặn/chậm** | Cao | Chạy **Task 15 (Smoke-test Bước 0)** kiểm chứng thực tế trước khi code; giữ sẵn `Dockerfile` chuẩn để chuyển sang VPS Việt Nam hoặc máy chủ nội bộ + Cloudflare Tunnel trong vài phút nếu bị chặn. |
-| 7 | **Lệch múi giờ UTC trên Linux/GitHub Actions/Render** | Cao | Ép biến môi trường `TZ=Asia/Ho_Chi_Minh` kèm `zoneinfo.ZoneInfo("Asia/Ho_Chi_Minh")` trong toàn bộ logic tính ngày, mốc `24:00` và `TdvnScheduleTracker`. |
-| 8 | **Lộ khóa bí mật trên repo Public hoặc Supabase `anon`** | Cao | Bật RLS chặn tuyệt đối `anon` trên 4 bảng Supabase; mã hóa Fernet bằng `APP_ENCRYPTION_KEY` trước khi ghi DB; không bao giờ in/log giá trị secret trên GitHub Actions hay commit `.env`. |
-| 9 | **GitHub Actions tạm dừng cron sau 60 ngày không có commit** | Trung bình | GitHub gửi email nhắc bật lại 1-click; có thể bổ sung trigger miễn phí từ `cron-job.org` (gọi `workflow_dispatch`) nếu cần miễn dịch hoàn toàn. |
-| 10 | **Xung đột ghi đồng thời giữa Desktop Auto-Sync và GitHub Actions** | Trung bình | Tắt chế độ Auto-Sync trên bản Desktop (`C:\ThuyVanDaiNinh`) khi hệ thống Online chạy chính; dùng `concurrency` trên Actions chống chạy chồng phiên. |
 
 ---
 
